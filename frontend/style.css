@@ -699,20 +699,24 @@ body.dark .mark-unknown{background:var(--panel2);color:var(--muted);border-color
 .brand { gap: 13px; transition: opacity .2s ease; }
 .brand:hover { opacity: .82; }
 .logo {
-  width: 42px; height: 42px; border-radius: 13px;
-  box-shadow: 0 5px 14px #315fbd35, inset 0 1px 0 #ffffff55;
-  font-family: Georgia, serif; font-size: 24px;
+  position: relative; width: 34px; height: 30px; flex: 0 0 34px;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
 }
+.logo::before, .logo::after {
+  content: ""; position: absolute; top: 5px; width: 13px; height: 19px;
+  border: 1.6px solid #6688b8; background: color-mix(in srgb, var(--panel) 88%, #dce8f8);
+}
+.logo::before { left: 3px; border-radius: 3px 1px 1px 3px; transform: skewY(7deg); }
+.logo::after { right: 3px; border-radius: 1px 3px 3px 1px; transform: skewY(-7deg); }
+.logo { background: linear-gradient(90deg, transparent 48%, #6688b8 48%, #6688b8 52%, transparent 52%); background-size: 100% 17px; background-repeat: no-repeat; background-position: center 7px; }
 .brand b { font-size: 13px; letter-spacing: .2em; }
 .brand small { font-size: 9px; letter-spacing: .16em; }
 .top-right { gap: 10px; }
 .online {
-  display: inline-flex; align-items: center;
-  padding: 8px 13px; border: 1px solid #28aa7525;
-  box-shadow: inset 0 1px 0 #ffffff70;
-  font-weight: 650; letter-spacing: .02em;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 10px; height: 10px; padding: 0; border: 0; background: transparent;
 }
-.online i { box-shadow: 0 0 0 3px #28aa7518; }
+.online i { display: block; width: 7px; height: 7px; margin: 0; border-radius: 50%; background: #28aa75; box-shadow: 0 0 0 4px #28aa7518, 0 0 10px #28aa7560; }
 .theme {
   width: 38px; height: 38px; border-radius: 12px;
   transition: background .18s ease, border-color .18s ease, transform .18s ease;
@@ -819,7 +823,7 @@ body.dark .searchbox kbd { background: #26364a; border-color: #3a4d66; color: #b
   .brand b { font-size: 12px; }
   .brand small { font-size: 8px; }
   .top-right { gap: 7px; }
-  .online { padding: 7px 9px; font-size: 10px; }
+  .online { width: 10px; height: 10px; }
   .theme { width: 35px; height: 35px; }
   .hero { margin-top: 16px; padding: 27px 19px 19px; }
   .hero h1 { font-size: 28px; }
