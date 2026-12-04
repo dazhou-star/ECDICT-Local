@@ -14,6 +14,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 import warnings
 from typing import Any
 
@@ -85,7 +86,16 @@ def _request_json(path: str, payload: dict | None = None, timeout: int = 8) -> d
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=body, headers=headers, method="GET" if body is None else "POST")
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        # Ollama is a local service by default. Explicitly bypass system/environment
+        # proxies for loopback addresses: urllib may otherwise send 127.0.0.1
+        # requests to a configured proxy, which commonly fails with WinError 10061.
+        hostname = urllib.parse.urlsplit(url).hostname or ""
+        if hostname.casefold() in {"localhost", "127.0.0.1", "::1"}:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            response_context = opener.open(request, timeout=timeout)
+        else:
+            response_context = urllib.request.urlopen(request, timeout=timeout)
+        with response_context as response:
             raw = response.read()
         data = json.loads(raw.decode("utf-8"))
         if not isinstance(data, dict):
