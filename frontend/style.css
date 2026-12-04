@@ -831,3 +831,9 @@ body.dark .searchbox kbd { background: #26364a; border-color: #3a4d66; color: #b
   .searchbox { margin-top: 22px; padding-inline: 12px; }
   .hero::after { right: 1%; top: 65px; font-size: 92px; }
 }
+
+/* Keep autocomplete suggestions outside the hero's rounded container. */
+.hero {
+  overflow: visible;
+  z-index: 10;
+}
