@@ -1533,8 +1533,10 @@ function speakWord(word) {
 
     function progressUpdate(title, percent, detail) {
       $("#ocrProgressTitle").textContent = title;
-      $("#ocrProgressPercent").textContent = `${Math.round(percent)}%`;
-      $("#ocrProgressBar").style.width = `${Math.max(0, Math.min(100, percent))}%`;
+      const indeterminate = percent === null || percent === undefined;
+      progress.classList.toggle("is-indeterminate", indeterminate);
+      $("#ocrProgressPercent").textContent = indeterminate ? "处理中" : `${Math.round(percent)}%`;
+      $("#ocrProgressBar").style.width = indeterminate ? "34%" : `${Math.max(0, Math.min(100, percent))}%`;
       $("#ocrProgressDetail").textContent = detail || "";
     }
 
@@ -1918,7 +1920,7 @@ function speakWord(word) {
           }
         });
         xhr.upload.addEventListener("load", () => {
-          progressUpdate("图片已上传，正在逐张识别…", 42, "PaddleOCR 优先处理；只有识别结果置信度不足时才调用 Gemma 4。首次加载 OCR 模型可能需要稍候。");
+          progressUpdate("图片已上传，Gemma 4 正在识别…", null, "正在将整张图片交给本机 Ollama / Gemma 4 视觉模型。模型推理耗时取决于图片复杂度和设备性能；此阶段显示动态进度，不虚报百分比。");
         });
         xhr.addEventListener("load", () => {
           let data = {};
@@ -1941,7 +1943,7 @@ function speakWord(word) {
       progress.hidden = false;
       review.hidden = true;
       $("#recognizeImage").disabled = true;
-      progressUpdate("正在准备批量上传…", 4, `即将上传 ${selectedFiles.length} 张图片到词典服务器，由本机 PaddleOCR / Ollama 处理；不会发送给第三方 AI 服务。`);
+      progressUpdate("正在准备批量上传…", 0, `即将上传 ${selectedFiles.length} 张图片到词典服务器，由本机 Ollama / Gemma 4 视觉模型整图识别；不会发送给第三方 AI 服务。`);
       try {
         const formData = new FormData();
         selectedFiles.forEach(file => formData.append("files", file, file.name || "vocabulary-image.jpg"));
