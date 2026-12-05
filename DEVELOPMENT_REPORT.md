@@ -714,3 +714,45 @@ PaddleOCR/PaddlePaddle 和 Ollama/Gemma 不应被误认为普通查词的强制�
 - 远端代码在用户实际浏览器、打印机和局域网环境中的最终表现。
 
 **最终原则：以当前分支真实代码和用户本地数据状态为准；以小步、可回滚、可测试的方式持续演进。**
+
+
+---
+
+## 18. 个人词汇库（本轮新增）
+
+本轮新增独立的个人词汇库工作区，已提交至当前功能分支。
+
+### 18.1 设计边界
+
+- ECDICT 的 `frq` 是排名字段，正数越小通常越常见；0 / 缺失值不参与词频分层。
+- L0–L4 依据当前本机 SQLite 有效词条的分位数动态计算：前 1%、1–5%、5–20%、20–50%、其余。边界存入 `vocabulary_profile`，不硬编码绝对排名。
+- `personal_word_status` 独立记录 mastered / unknown / unsure；不从读/写单词本、收藏夹或义项复习状态推断已掌握。
+- 每批自测最多 30 个词，按英文词头快速自评；结果写入个人状态，批次及题目快照持久化，支持恢复。
+- 文本过滤预览复用 `backend/lemma.py`；当前规则排除 L0/L1 及已掌握词，并保留 lemma 歧义提示。
+
+### 18.2 新增数据表
+
+- `vocabulary_profile`：本机词频分位数边界与词典条目数。
+- `personal_word_status`：用户对单词的掌握状态、来源、备注和时间。
+- `vocabulary_assessment_sessions`：自测批次、等级、状态和进度。
+- `vocabulary_assessment_items`：批次中的词条顺序与作答结果。
+
+所有表通过 `CREATE TABLE IF NOT EXISTS` 创建，不删除或重建既有表。
+
+### 18.3 新增 API
+
+- `GET /api/vocabulary-profile/overview`
+- `GET /api/vocabulary-profile/words`
+- `POST /api/vocabulary-profile/words/{word}`
+- `DELETE /api/vocabulary-profile/words/{word}`
+- `POST /api/vocabulary-profile/initialize`
+- `GET /api/vocabulary-profile/assessment/active`
+- `POST /api/vocabulary-profile/assessment/start`
+- `POST /api/vocabulary-profile/assessment/{session_id}/answer`
+- `POST /api/vocabulary-profile/filter-preview`
+
+前端新增独立页面 `frontend/vocabulary-profile.html`，避免把个人词汇管理逻辑继续堆入主查词页面的 `app.js`。
+
+### 18.4 验证状态
+
+新增 `tests/test_vocabulary_profile.py`，覆盖分位数计算、个人状态持久化、自测结果写入和乱序作答保护。当前通过 GitHub 远端文件接口准备代码，未在用户 Windows / 本地 SQLite 环境运行 unittest；不得将其描述为测试通过。本次提交未在用户 Windows / 本地 SQLite 环境运行；用户拉取后应运行完整测试。

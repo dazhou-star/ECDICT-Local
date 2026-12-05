@@ -21,6 +21,7 @@ from .search import search_words, get_word, random_word, get_stats, get_similar,
 from .db import get_db, init_favorites_table, init_vocabulary_books
 from .book_mastery import initialize_books_mastery, get_overview, list_book_senses, set_sense_state, next_write_question, answer_write_question, guess_write_question, create_question, submit_answer, export_book_print
 from .mastery import set_word_unknown
+from .vocabulary_profile import router as vocabulary_profile_router, init_vocabulary_profile
 
 class VocabularyBookRequest(BaseModel):
     word: str
@@ -369,11 +370,14 @@ app = FastAPI(
 )
 
 
+app.include_router(vocabulary_profile_router)
+
 @app.on_event("startup")
 def startup_initialize_database():
     init_favorites_table()
     init_vocabulary_books()
     initialize_books_mastery()
+    init_vocabulary_profile()
 
 @app.get("/api/health")
 def health():
