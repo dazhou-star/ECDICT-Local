@@ -163,7 +163,7 @@ def get_session(session_id):
         s=conn.execute("SELECT * FROM vocabulary_assessment_sessions WHERE session_id=?",(session_id,)).fetchone()
         if not s:return None
         item=conn.execute("SELECT word,position FROM vocabulary_assessment_items WHERE session_id=? AND result IS NULL ORDER BY position LIMIT 1",(session_id,)).fetchone()
-        items=[dict(r) for r in conn.execute("SELECT word,position,result,answered_at FROM vocabulary_assessment_items WHERE session_id=? ORDER BY position",(session_id,))]
+        items=[dict(r) for r in conn.execute("""SELECT i.word,i.position,i.result,i.answered_at,w.translation,w.pos,w.frq FROM vocabulary_assessment_items i LEFT JOIN words w ON w.word=i.word COLLATE NOCASE WHERE i.session_id=? ORDER BY i.position""",(session_id,))]
         return {"session":dict(s),"current_item":dict(item) if item else None,"items":items}
 
 def start_assessment(level,batch_size=30):
@@ -221,6 +221,37 @@ def filter_text(text_value):
             if matches:result.append({"source":raw,"lemma_uncertain":bool(norm.get("lemma_uncertain")),"matches":matches})
         return {"tokens":len(tokens),"candidate_count":len(result),"candidates":result}
 
+
+def start_grid_assessment(level,batch_size=30):
+    session=start_assessment(level,batch_size);sid=session["session"]["session_id"]
+    with get_db() as conn:
+        rows=conn.execute("SELECT word FROM vocabulary_assessment_items WHERE session_id=?",(sid,)).fetchall();now=now_iso()
+        conn.execute("UPDATE vocabulary_assessment_items SET result='mastered',answered_at=? WHERE session_id=? AND result IS NULL",(now,sid))
+        conn.executemany("""INSERT INTO personal_word_status(word,status,source,first_seen_at,updated_at) VALUES(?,'mastered','assessment',?,?) ON CONFLICT(word) DO UPDATE SET status='mastered',source='assessment',updated_at=excluded.updated_at""",[(r["word"],now,now) for r in rows]);conn.commit()
+    return get_session(sid)
+
+def mark_grid_assessment_word(session_id,word,status):
+    if status not in ("mastered","unknown","unsure"):raise ValueError("无效掌握状态")
+    with get_db() as conn:
+        s=conn.execute("SELECT * FROM vocabulary_assessment_sessions WHERE session_id=?",(session_id,)).fetchone()
+        if not s or s["state"]!="active":raise LookupError("自测批次不存在或已结束")
+        item=conn.execute("SELECT word FROM vocabulary_assessment_items WHERE session_id=? AND word=? COLLATE NOCASE",(session_id,word)).fetchone()
+        if not item:raise LookupError("该词不属于当前自测批次")
+        now=now_iso()
+        conn.execute("UPDATE vocabulary_assessment_items SET result=?,answered_at=? WHERE session_id=? AND word=? COLLATE NOCASE",(status,now,session_id,item["word"]))
+        conn.execute("""INSERT INTO personal_word_status(word,status,source,first_seen_at,updated_at) VALUES(?,?,'assessment',?,?) ON CONFLICT(word) DO UPDATE SET status=excluded.status,source='assessment',updated_at=excluded.updated_at""",(item["word"],status,now,now))
+        marked=conn.execute("SELECT COUNT(*) FROM vocabulary_assessment_items WHERE session_id=? AND result IN ('unknown','unsure')",(session_id,)).fetchone()[0]
+        conn.execute("UPDATE vocabulary_assessment_sessions SET answered=?,updated_at=? WHERE session_id=?",(marked,now,session_id));conn.commit()
+    return get_session(session_id)
+
+def finish_grid_assessment(session_id):
+    with get_db() as conn:
+        s=conn.execute("SELECT * FROM vocabulary_assessment_sessions WHERE session_id=?",(session_id,)).fetchone()
+        if not s:raise LookupError("自测批次不存在")
+        if s["state"]=="active":
+            now=now_iso();conn.execute("UPDATE vocabulary_assessment_sessions SET state='completed',answered=total,updated_at=? WHERE session_id=?",(now,session_id));conn.commit()
+    return get_session(session_id)
+
 class StatusPayload(BaseModel):
     status:str
     note:str=""
@@ -270,3 +301,19 @@ def api_answer(session_id:str,payload:AssessmentAnswerPayload):
     except LookupError as exc:raise HTTPException(404,str(exc))
 @router.post("/api/vocabulary-profile/filter-preview")
 def api_filter_preview(payload:FilterPayload):return filter_text(payload.text)
+
+
+@router.post("/api/vocabulary-profile/assessment/grid/start")
+def api_grid_start(payload:AssessmentStartPayload):
+    try:return start_grid_assessment(payload.level,payload.batch_size)
+    except ValueError as exc:raise HTTPException(422,str(exc))
+    except LookupError as exc:raise HTTPException(409,str(exc))
+@router.post("/api/vocabulary-profile/assessment/{session_id}/mark")
+def api_grid_mark(session_id:str,payload:AssessmentAnswerPayload):
+    try:return mark_grid_assessment_word(session_id,payload.word,payload.result)
+    except ValueError as exc:raise HTTPException(422,str(exc))
+    except LookupError as exc:raise HTTPException(404,str(exc))
+@router.post("/api/vocabulary-profile/assessment/{session_id}/finish")
+def api_grid_finish(session_id:str):
+    try:return finish_grid_assessment(session_id)
+    except LookupError as exc:raise HTTPException(404,str(exc))
