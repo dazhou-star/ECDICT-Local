@@ -340,6 +340,11 @@
           host.innerHTML='<div class="test-complete"><h3>检测暂时无法完成</h3><p>'+esc(q.message||"仍有计划单词缺少可用题目")+'</p><p>未完成：'+q.blockedWords.map(esc).join("、")+'</p></div>';
           return;
         }
+        if(state.taskmeshSessionId && q.report_error){
+          host.innerHTML='<div class="test-complete"><h3>检测已完成，汇报暂时失败</h3><p>'+esc(q.report_error)+'</p><button id="taskmeshReportRetry" class="primary-action">重试汇报</button></div>';
+          $("#taskmeshReportRetry").onclick=loadWriteQuestion;
+          return;
+        }
         host.innerHTML='<div class="test-complete"><h3>'+esc(q.message||"当前没有待复习义项")+'</h3><p>'+(q.next_review_date?"下次复习："+esc(q.next_review_date):"请先在掌握度页面启用写单词本义项。")+'</p></div>';
         return;
       }
