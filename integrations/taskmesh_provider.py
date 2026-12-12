@@ -39,7 +39,7 @@ def main() -> int:
         print(f"ECDICT TaskMesh Provider failed for GET {url}: {exc}", file=sys.stderr)
         return 1
 
-    expected_provider = "ecdict-write-review" if args.book == "write" else "ecdict-read-vocabulary"
+    expected_provider = "ecdict-write-review" if args.book == "write" else "ecdict-read-review"
     if payload.get("protocol_version") != 2 or payload.get("provider") != expected_provider:
         print(f"ECDICT returned an unexpected TaskMesh Provider payload from GET {url}.", file=sys.stderr)
         return 1
