@@ -8,7 +8,7 @@ from urllib.request import Request, ProxyHandler, build_opener
 from uuid import uuid4
 
 from .db import get_db
-from .book_mastery import export_book_print, next_write_question
+from .book_mastery import next_write_question
 
 PROVIDER_KEY = "ecdict-write-review"
 
