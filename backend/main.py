@@ -21,7 +21,7 @@ from .search import search_words, get_word, random_word, get_stats, get_similar,
 from .db import get_db, init_favorites_table, init_vocabulary_books
 from .book_mastery import initialize_books_mastery, get_overview, list_book_senses, set_sense_state, next_write_question, answer_write_question, guess_write_question, export_book_print
 from .taskmesh_integration import build_taskmesh_output
-from .taskmesh_execution import create_taskmesh_write_session, next_taskmesh_write_question, record_taskmesh_answer
+from .taskmesh_execution import create_taskmesh_write_session, next_taskmesh_write_question, record_taskmesh_answer, save_taskmesh_plan_snapshot
 from .mastery import set_word_unknown
 from .vocabulary_profile import router as vocabulary_profile_router, init_vocabulary_profile
 
@@ -970,8 +970,10 @@ def taskmesh_next_write_question(session_id: str):
 
 @app.get("/api/integrations/taskmesh/write-review")
 def taskmesh_write_review():
-    """Expose the existing write-book weekly plan as TaskMesh Provider protocol v2."""
-    return build_taskmesh_output(export_book_print("write"))
+    """Expose the write-book plan and persist its dated word allocation for later execution."""
+    plan = export_book_print("write")
+    save_taskmesh_plan_snapshot(plan)
+    return build_taskmesh_output(plan)
 
 
 @app.get("/api/word/{word}")
