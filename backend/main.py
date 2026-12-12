@@ -21,6 +21,7 @@ from .search import search_words, get_word, random_word, get_stats, get_similar,
 from .db import get_db, init_favorites_table, init_vocabulary_books
 from .book_mastery import initialize_books_mastery, get_overview, list_book_senses, set_sense_state, next_write_question, answer_write_question, guess_write_question, export_book_print
 from .taskmesh_integration import build_taskmesh_output
+from .taskmesh_execution import create_taskmesh_write_session, next_taskmesh_write_question, record_taskmesh_answer
 from .mastery import set_word_unknown
 from .vocabulary_profile import router as vocabulary_profile_router, init_vocabulary_profile
 
@@ -75,6 +76,13 @@ class ImageNormalizeRequest(BaseModel):
 class WriteAnswerRequest(BaseModel):
     question_id: str
     answer: str
+    taskmesh_session_id: Optional[str] = None
+
+
+class TaskMeshWriteSessionRequest(BaseModel):
+    task_id: str
+    execution_id: str
+    external_key: str
 
 
 def utc_now_iso():
@@ -893,6 +901,14 @@ def mastery_write_guess(payload: WriteAnswerRequest):
         raise HTTPException(status_code=409, detail=str(exc))
     if result is None:
         raise HTTPException(status_code=404, detail="题目不存在或已失效")
+    if payload.taskmesh_session_id and result.get("finished"):
+        try:
+            record_taskmesh_answer(
+                payload.taskmesh_session_id, payload.question_id,
+                correct=result.get("correct"), unknown=False,
+            )
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
     return result
 
 
@@ -915,11 +931,17 @@ def mastery_write_answer(payload: WriteAnswerRequest):
 def mark_word_unknown(word: str, payload: dict):
     word = clean_word(word)
     try:
-        return set_word_unknown(
+        result = set_word_unknown(
             word, bool(payload.get("unknown", True)),
             mode=payload.get("mode"), question_id=payload.get("question_id"),
         )
-    except ValueError as exc:
+        if payload.get("taskmesh_session_id") and payload.get("question_id"):
+            record_taskmesh_answer(
+                str(payload["taskmesh_session_id"]), str(payload["question_id"]),
+                correct=None, unknown=True,
+            )
+        return result
+    except (ValueError, KeyError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
 
@@ -928,6 +950,22 @@ def book_print_data(mode: str):
     if mode != "write":
         raise HTTPException(status_code=404, detail="纸条打印仅支持写单词本")
     return export_book_print("write")
+
+
+@app.post("/api/integrations/taskmesh/write-sessions")
+def taskmesh_create_write_session(payload: TaskMeshWriteSessionRequest):
+    try:
+        return create_taskmesh_write_session(payload.task_id, payload.execution_id, payload.external_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/integrations/taskmesh/write-sessions/{session_id}/question")
+def taskmesh_next_write_question(session_id: str):
+    try:
+        return next_taskmesh_write_question(session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @app.get("/api/integrations/taskmesh/write-review")
