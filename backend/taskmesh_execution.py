@@ -155,7 +155,16 @@ def record_taskmesh_answer(session_id: str, question_id: str, correct=None, unkn
             (_now(), None if correct is None else int(bool(correct)), int(bool(unknown)), session_id, question_id),
         )
         conn.commit()
-    return {"recorded": True, "word": question["word"]}
+    result = {"recorded": True, "word": question["word"]}
+    session = _get_session(session_id)
+    with get_db() as conn:
+        completed_count = conn.execute(
+            "SELECT COUNT(DISTINCT word) FROM taskmesh_write_session_questions WHERE session_id=? AND answered_at IS NOT NULL",
+            (session_id,),
+        ).fetchone()[0]
+    if completed_count >= len(session["expected_words"]):
+        result["completion"] = next_taskmesh_write_question(session_id)
+    return result
 
 
 def _report_to_taskmesh(session, result):
