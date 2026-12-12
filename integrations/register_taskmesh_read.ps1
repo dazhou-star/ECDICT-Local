@@ -107,9 +107,14 @@ if ($null -eq $Provider) {
 }
 
 $Definitions = @(Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get)
-$Definition = $Definitions | Where-Object {
+$MatchingDefinitions = @($Definitions | Where-Object {
     $_.providerId -eq $Provider.id -and $_.externalKey -eq $DefinitionExternalKey
-} | Select-Object -First 1
+})
+if ($MatchingDefinitions.Count -gt 1) {
+    $MatchingIds = ($MatchingDefinitions | ForEach-Object { [string]$_.id }) -join ", "
+    throw "Multiple TaskDefinitions found for Provider '$ProviderKey' and external key '$DefinitionExternalKey': $MatchingIds"
+}
+$Definition = if ($MatchingDefinitions.Count -eq 1) { $MatchingDefinitions[0] } else { $null }
 if ($null -eq $Definition) {
     $CreateDefinition = @{
         providerId = $Provider.id; externalKey = $DefinitionExternalKey
@@ -130,7 +135,17 @@ if ($null -eq $Definition) {
     $Definition = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$($Definition.id)" -Method Put -ContentType "application/json" -Body ($UpdateDefinition | ConvertTo-Json -Depth 8)
 }
 
-$RunUri = "$TaskMeshBaseUrl/api/providers/$($Provider.id)/runs?taskDefinitionId=$($Definition.id)"
+$ProviderId = ([string]$Provider.id).Trim()
+$DefinitionId = ([string]$Definition.id).Trim()
+$ParsedProviderId = [guid]::Empty
+$ParsedDefinitionId = [guid]::Empty
+if (-not [guid]::TryParse($ProviderId, [ref]$ParsedProviderId)) {
+    throw "TaskMesh Provider returned an invalid id: '$ProviderId'"
+}
+if (-not [guid]::TryParse($DefinitionId, [ref]$ParsedDefinitionId)) {
+    throw "TaskMesh TaskDefinition lookup returned an invalid id: '$DefinitionId'. Refusing to send a malformed Provider run request."
+}
+$RunUri = "$TaskMeshBaseUrl/api/providers/$ProviderId/runs?taskDefinitionId=$([uri]::EscapeDataString($DefinitionId))"
 try {
     $RunResult = Invoke-RestMethod -Uri $RunUri -Method Post
 } catch {
