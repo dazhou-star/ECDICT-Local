@@ -61,7 +61,7 @@ def build_taskmesh_read_output(persist_snapshots: bool = False) -> dict:
             f"（涉及 {len(words)} 个单词）。\n"
             "请打开 ECDICT 的“读词检测”，完成英文→中文四选一检测。"
             "答题记录、义项掌握度和下次复习日期均由 ECDICT 原有算法保存与更新；"
-            "完成检测后再回到 TaskMesh 确认任务。\n\n"
+            "完成全部计划义项检测后，ECDICT 会自动向 TaskMesh 汇报执行结果。\n\n"
             f"本日单词：{word_preview}"
         )
         external_key = f"ecdict-read-review-{scheduled_date}"
