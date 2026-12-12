@@ -38,18 +38,18 @@ def test_read_export_uses_persisted_due_dates_and_groups_senses(monkeypatch):
     payload = integration.build_taskmesh_read_output()
 
     assert payload["protocol_version"] == 2
-    assert payload["provider"] == "ecdict-read-review"
+    assert payload["provider"] == "ecdict-read-vocabulary"
     assert len(payload["tasks"]) == 2
 
     today_task, future_task = payload["tasks"]
-    assert today_task["external_key"] == f"ecdict-read-review-{today.isoformat()}"
+    assert today_task["external_key"] == f"ecdict-read-vocabulary-{today.isoformat()}"
     assert today_task["scheduled_start_date"] == today.isoformat()
     assert "2 个义项复习" in today_task["description"]
     assert "英文→中文四选一检测" in today_task["description"]
     assert "abandon" in today_task["description"]
 
     tomorrow = (today + timedelta(days=1)).isoformat()
-    assert future_task["external_key"] == f"ecdict-read-review-{tomorrow}"
+    assert future_task["external_key"] == f"ecdict-read-vocabulary-{tomorrow}"
     assert future_task["scheduled_start_date"] == tomorrow
     assert "ability" in future_task["description"]
 
@@ -60,5 +60,5 @@ def test_read_export_returns_no_task_when_no_active_senses_are_due(monkeypatch):
 
     payload = integration.build_taskmesh_read_output()
 
-    assert payload["provider"] == "ecdict-read-review"
+    assert payload["provider"] == "ecdict-read-vocabulary"
     assert payload["tasks"] == []
