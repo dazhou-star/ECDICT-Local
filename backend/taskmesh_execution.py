@@ -235,6 +235,7 @@ def next_taskmesh_write_question(session_id: str):
             "correctCount": int(stats["correct_count"] or 0),
             "incorrectCount": int(stats["incorrect_count"] or 0),
             "unknownCount": int(stats["unknown_count"] or 0),
+            "persisted": True,
         }
         try:
             _report_to_taskmesh(session, result)
