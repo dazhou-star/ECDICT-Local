@@ -903,10 +903,12 @@ def mastery_write_guess(payload: WriteAnswerRequest):
         raise HTTPException(status_code=404, detail="题目不存在或已失效")
     if payload.taskmesh_session_id and result.get("finished"):
         try:
-            record_taskmesh_answer(
+            session_result = record_taskmesh_answer(
                 payload.taskmesh_session_id, payload.question_id,
                 correct=result.get("correct"), unknown=False,
             )
+            if session_result.get("completion"):
+                result["taskmesh"] = session_result["completion"]
         except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=409, detail=str(exc))
     return result
@@ -936,10 +938,12 @@ def mark_word_unknown(word: str, payload: dict):
             mode=payload.get("mode"), question_id=payload.get("question_id"),
         )
         if payload.get("taskmesh_session_id") and payload.get("question_id"):
-            record_taskmesh_answer(
+            session_result = record_taskmesh_answer(
                 str(payload["taskmesh_session_id"]), str(payload["question_id"]),
                 correct=None, unknown=True,
             )
+            if session_result.get("completion"):
+                result["taskmesh"] = session_result["completion"]
         return result
     except (ValueError, KeyError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
