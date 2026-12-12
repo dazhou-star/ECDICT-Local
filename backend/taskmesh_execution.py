@@ -142,7 +142,7 @@ def next_taskmesh_write_question(session_id: str):
             """SELECT q.question_id,q.prompt,s.word,s.pos,m.next_review_date
                FROM taskmesh_write_session_questions sq
                JOIN mastery_questions q ON q.question_id=sq.question_id
-               JOIN word_senses s ON s.word=sq.word COLLATE NOCASE AND s.mode='write'
+               JOIN word_senses s ON s.id=q.sense_id AND s.mode='write'
                JOIN sense_mastery m ON m.sense_id=s.id AND m.mode='write'
                WHERE sq.session_id=? AND sq.answered_at IS NULL
                LIMIT 1""",
