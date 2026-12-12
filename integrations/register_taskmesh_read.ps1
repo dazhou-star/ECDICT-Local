@@ -29,8 +29,8 @@ try {
     }
     throw "ECDICT read-review export is unavailable: GET $ReadExportUri failed. The running ECDICT server likely has not loaded the read integration route. Pull the latest feature/word-mastery-read branch and restart the process listening on port 8000. Details: $Detail"
 }
-if ($ReadExport.protocol_version -ne 2 -or $ReadExport.provider -ne "ecdict-read-review" -or $ReadExport.tasks -isnot [array]) {
-    throw "ECDICT endpoint $ReadExportUri responded, but its payload is not a valid read-review Provider export (expected protocol_version=2, provider=ecdict-read-review, tasks=array)."
+if ($ReadExport.protocol_version -ne 2 -or $ReadExport.provider -ne "ecdict-read-vocabulary" -or $ReadExport.tasks -isnot [array]) {
+    throw "ECDICT endpoint $ReadExportUri responded, but its payload is not a valid read-review Provider export (expected protocol_version=2, provider=ecdict-read-vocabulary, tasks=array)."
 }
 Write-Host "ECDICT read export verified: $($ReadExport.tasks.Count) dated task(s)."
 
