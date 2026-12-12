@@ -45,9 +45,19 @@ powershell -ExecutionPolicy Bypass -File .\integrations\register_taskmesh.ps1 -T
 3. ECDICT 根据 external key 找到对应日期的周计划，创建可恢复的检测会话；会话只包含该日期分配的写本单词。
 4. 每个单词完成拼写作答或被标记为不认识后，ECDICT 将本次会话进度与既有检测历史一起保存。
 5. 当计划中的全部单词均完成后，ECDICT 自动调用 TaskMesh Provider execution report API，汇报成功及统计结果。若本机回调暂时失败，可以在 ECDICT 页面重试汇报。
-6. TaskMesh 接收执行结果后仍保持「执行中 / 等待验证」状态；用户只需回到 TaskMesh 执行独立完成验证。
+6. TaskMesh 接收执行结果后，根据对应 TaskDefinition 的验证规则检查计划数量、完成数量、已保存标记和复习日期；全部满足时自动验证通过并将任务标记为完成。若规则未配置或证据不完整，则保留人工验证流程。
 
-ECDICT 的掌握状态、检测历史和下次复习日期仍由 ECDICT 保存。TaskMesh 不自行更改这些数据。默认回调地址为 `http://127.0.0.1:5080`，可通过环境变量 `TASKMESH_BASE_URL` 覆盖。两个应用均应保持本机回环地址监听，不要将未认证的服务暴露到 LAN 或公网。
+为启用 ECDICT 自动验证，请在 TaskMesh「调度规则」中找到 `ECDICT Write Vocabulary Review Plan`，打开「验证规则」，设置：
+
+```json
+{
+  "type": "all_planned_words_completed",
+  "require_persisted": true,
+  "require_review_date_match": true
+}
+```
+
+ECDICT 的掌握状态、检测历史和下次复习日期仍由 ECDICT 保存。TaskMesh 只检查 Provider 提交的完成证据，不修改这些数据。默认回调地址为 `http://127.0.0.1:5080`，可通过环境变量 `TASKMESH_BASE_URL` 覆盖。两个应用均应保持本机回环地址监听，不要将未认证的服务暴露到 LAN 或公网。
 
 
 TaskMesh 自动验证证据还包含 `persisted: true`，表示所有单词的检测结果和会话进度均已先写入 ECDICT 数据库，再提交执行成功回报。
