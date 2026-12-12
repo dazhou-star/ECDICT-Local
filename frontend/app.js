@@ -354,11 +354,19 @@
       $("#writeMarkUnknown").onclick=async()=>{
         const b=$("#writeMarkUnknown");b.disabled=true;
         try{
-          await setWordUnknown(q.word,true,"write",q.question_id,state.taskmeshSessionId);
+          const marked = await setWordUnknown(q.word,true,"write",q.question_id,state.taskmeshSessionId);
           input.disabled=true;$("#writeTestForm").querySelector("button").disabled=true;
-          $("#writeTestFeedback").innerHTML='<div class="quiz-result wrong"><b>已标记为不认识</b><p>已加入优先复习，并记录为一次未掌握。</p></div>';
+          if (state.taskmeshSessionId && marked.taskmesh?.reported) {
+            $("#writeTestFeedback").innerHTML='<div class="quiz-result correct"><b>本日写词检测已完成</b><p>检测结果已保存到 ECDICT，并已自动汇报给 TaskMesh。</p></div>';
+            $("#writeTestNext").hidden=true;
+          } else if (state.taskmeshSessionId && marked.taskmesh?.report_error) {
+            $("#writeTestFeedback").innerHTML='<div class="quiz-result wrong"><b>检测已完成，汇报暂时失败</b><p>'+esc(marked.taskmesh.report_error)+'</p></div>';
+            $("#writeTestNext").hidden=false;$("#writeTestNext").textContent="重试汇报";$("#writeTestNext").onclick=loadWriteQuestion;
+          } else {
+            $("#writeTestFeedback").innerHTML='<div class="quiz-result wrong"><b>已标记为不认识</b><p>已加入优先复习，并记录为一次未掌握。</p></div>';
+            $("#writeTestNext").hidden=false;$("#writeTestNext").onclick=loadWriteQuestion;
+          }
           b.textContent="已标记不认识";
-          $("#writeTestNext").hidden=false;$("#writeTestNext").onclick=loadWriteQuestion;
           const o=await api("/api/mastery/write/overview");$("#writeTestStats").innerHTML='<span>到期义项 <b>'+o.due+'</b></span><span>累计检测 <b>'+o.tests+'</b></span>';
         }catch(e){b.disabled=false;status("标记失败："+e.message);}
       };
@@ -372,8 +380,16 @@
             input.value="";button.disabled=false;input.focus();
           }else{
             input.disabled=true;button.disabled=true;
-            feedback.innerHTML='<div class="quiz-result '+(r.correct?"correct":"wrong")+'"><b>'+(r.correct?"拼写正确":"本题未答对")+'</b><p>'+(r.correct?"很好！":"正确答案："+esc(r.correct_answer))+'</p><small>下次复习：'+esc(r.next_review_date||"")+' · 连续正确 '+(r.streak||0)+' 次</small></div>';
-            $("#writeTestNext").hidden=false;$("#writeTestNext").onclick=loadWriteQuestion;
+            if (state.taskmeshSessionId && r.taskmesh?.reported) {
+              feedback.innerHTML='<div class="quiz-result correct"><b>本日写词检测已完成</b><p>检测结果已保存到 ECDICT，并已自动汇报给 TaskMesh。</p></div>';
+              $("#writeTestNext").hidden=true;
+            } else if (state.taskmeshSessionId && r.taskmesh?.report_error) {
+              feedback.innerHTML='<div class="quiz-result wrong"><b>检测已完成，汇报暂时失败</b><p>'+esc(r.taskmesh.report_error)+'</p></div>';
+              $("#writeTestNext").hidden=false;$("#writeTestNext").textContent="重试汇报";$("#writeTestNext").onclick=loadWriteQuestion;
+            } else {
+              feedback.innerHTML='<div class="quiz-result '+(r.correct?"correct":"wrong")+'"><b>'+(r.correct?"拼写正确":"本题未答对")+'</b><p>'+(r.correct?"很好！":"正确答案："+esc(r.correct_answer))+'</p><small>下次复习：'+esc(r.next_review_date||"")+' · 连续正确 '+(r.streak||0)+' 次</small></div>';
+              $("#writeTestNext").hidden=false;$("#writeTestNext").onclick=loadWriteQuestion;
+            }
             const o=await api("/api/mastery/write/overview");$("#writeTestStats").innerHTML='<span>到期义项 <b>'+o.due+'</b></span><span>累计检测 <b>'+o.tests+'</b></span>';
           }
         }catch(err){button.disabled=false;$("#writeTestFeedback").textContent="提交失败："+err.message;}
