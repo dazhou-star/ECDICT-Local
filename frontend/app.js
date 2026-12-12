@@ -2503,7 +2503,10 @@ function speakWord(word) {
 
 
 
-  initializeVocabularyBooks().catch(e => {
+  initializeVocabularyBooks().then(() => {
+    const taskmeshParams = new URLSearchParams(window.location.search);
+    if (taskmeshParams.has("taskmesh_task_id")) showWriteTest();
+  }).catch(e => {
     status(`单词本同步失败：${e.message}`);
     console.error("生词本同步失败：", e);
   });
