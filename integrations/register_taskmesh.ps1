@@ -16,8 +16,17 @@ Invoke-RestMethod -Uri "$EcdictBaseUrl/api/health" -Method Get | Out-Null
 $ProviderKey = "ecdict-write-review"
 $DefinitionExternalKey = "ecdict-write-review-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl)
-$Providers = @(Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers" -Method Get)
-$Provider = $Providers | Where-Object { $_.key -eq $ProviderKey } | Select-Object -First 1
+$ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
+$ProviderRows = ConvertFrom-Json -InputObject $ProviderResponse.Content
+$Provider = $null
+foreach ($ProviderRow in $ProviderRows) {
+    if ([string]::Equals([string]$ProviderRow.key, $ProviderKey, [System.StringComparison]::Ordinal)) {
+        if ($null -ne $Provider) {
+            throw "Multiple Providers found with key '$ProviderKey'."
+        }
+        $Provider = $ProviderRow
+    }
+}
 
 if ($null -eq $Provider) {
     $CreateProvider = @{
@@ -28,17 +37,40 @@ if ($null -eq $Provider) {
     }
     $Provider = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers" -Method Post -ContentType "application/json" -Body ($CreateProvider | ConvertTo-Json -Depth 8)
 } else {
-    $ExpectedArguments = @($Arguments)
-    $ActualArguments = @($Provider.arguments)
+    $ExpectedArguments = [string[]]@($Arguments)
+    $ActualArguments = [string[]]@($Provider.arguments)
+    $ArgumentsMatch = $ActualArguments.Length -eq $ExpectedArguments.Length
+    if ($ArgumentsMatch) {
+        for ($ArgumentIndex = 0; $ArgumentIndex -lt $ExpectedArguments.Length; $ArgumentIndex++) {
+            if (-not [string]::Equals($ActualArguments[$ArgumentIndex], $ExpectedArguments[$ArgumentIndex], [System.StringComparison]::Ordinal)) {
+                $ArgumentsMatch = $false
+                break
+            }
+        }
+    }
+
     $ProviderMatches =
-        $Provider.name -eq "ECDICT Write Vocabulary Review" -and
-        $Provider.kind -eq "process" -and
-        $Provider.entryPoint -eq $ProviderScript -and
-        $Provider.executable -eq $PythonExecutable -and
-        $Provider.workingDirectory -eq $RepoRoot -and
+        [string]::Equals([string]$Provider.name, "ECDICT Write Vocabulary Review", [System.StringComparison]::Ordinal) -and
+        [string]::Equals([string]$Provider.kind, "process", [System.StringComparison]::Ordinal) -and
+        [string]::Equals([string]$Provider.entryPoint, $ProviderScript, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$Provider.executable, $PythonExecutable, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$Provider.workingDirectory, $RepoRoot, [System.StringComparison]::OrdinalIgnoreCase) -and
         $Provider.timeoutSeconds -eq 60 -and
         $Provider.enabled -eq $true -and
-        (($ActualArguments -join [char]31) -ceq ($ExpectedArguments -join [char]31))
+        $ArgumentsMatch
+
+    if (-not $ProviderMatches) {
+        Write-Host "Provider configuration differs from the expected configuration:"
+        Write-Host "  Name: $($Provider.name)"
+        Write-Host "  Kind: $($Provider.kind)"
+        Write-Host "  EntryPoint: $($Provider.entryPoint)"
+        Write-Host "  Executable: $($Provider.executable)"
+        Write-Host "  WorkingDirectory: $($Provider.workingDirectory)"
+        Write-Host "  TimeoutSeconds: $($Provider.timeoutSeconds)"
+        Write-Host "  Enabled: $($Provider.enabled)"
+        Write-Host "  Actual arguments: $($ActualArguments -join ' | ')"
+        Write-Host "  Expected arguments: $($ExpectedArguments -join ' | ')"
+    }
 
     if (-not $ProviderMatches) {
         $UpdateProvider = @{
