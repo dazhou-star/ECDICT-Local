@@ -210,11 +210,11 @@
     }
   }
 
-  async function setWordUnknown(word, unknown, mode=null, questionId=null) {
+  async function setWordUnknown(word, unknown, mode=null, questionId=null, taskmeshSessionId=null) {
     return api(`/api/words/${encodeURIComponent(word)}/unknown`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ unknown, mode, question_id: questionId })
+      body: JSON.stringify({ unknown, mode, question_id: questionId, taskmesh_session_id: taskmeshSessionId })
     });
   }
 
@@ -349,7 +349,7 @@
       $("#writeMarkUnknown").onclick=async()=>{
         const b=$("#writeMarkUnknown");b.disabled=true;
         try{
-          await setWordUnknown(q.word,true,"write",q.question_id);
+          await setWordUnknown(q.word,true,"write",q.question_id,state.taskmeshSessionId);
           input.disabled=true;$("#writeTestForm").querySelector("button").disabled=true;
           $("#writeTestFeedback").innerHTML='<div class="quiz-result wrong"><b>已标记为不认识</b><p>已加入优先复习，并记录为一次未掌握。</p></div>';
           b.textContent="已标记不认识";
