@@ -19,21 +19,21 @@ def build_taskmesh_output(plan: dict) -> dict:
         review_date = str(day.get("date") or "")
         if len(review_date) != 10:
             raise ValueError("Every review day must contain an ISO calendar date.")
-        label = str(day.get("label") or "").strip()
         count = len(exercises)
-        title_day = f"{label} · " if label else ""
+        estimated_duration_minutes = max(1, (count * 30 + 59) // 60)
         description = (
-            f"根据 ECDICT 写单词本的复习计划，完成本日 {count} 个单词的拼写复习。\n\n"
+            f"根据 ECDICT 写单词本的复习计划，完成本日 {count} 个单词的拼写复习。"
+            f"预计用时约 {count * 30} 秒（每词 30 秒）。\n\n"
             "请打开 ECDICT 的“写词检测”完成检测。检测结果、义项掌握度和下次复习日期仍由 ECDICT 保存；"
             "完成后再回到 TaskMesh 确认本任务。"
         )
         tasks.append({
             "external_key": f"ecdict-write-review-{review_date}",
-            "title": f"ECDICT 写单词复习 · {title_day}{review_date}",
+            "title": "ECDICT 写单词复习",
             "description": description,
             "priority": 5,
             "schedule_kind": "date_only",
-            "scheduled_start_date": review_date,
+            "scheduled_start_date": review_date,\n            "estimated_duration_minutes": estimated_duration_minutes,
         })
 
     return {
