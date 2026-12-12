@@ -21,7 +21,7 @@ $Provider = $Providers | Where-Object { $_.key -eq $ProviderKey } | Select-Objec
 
 if ($null -eq $Provider) {
     $CreateProvider = @{
-        key = $ProviderKey; name = "ECDICT 写单词复习"; kind = "process"
+        key = $ProviderKey; name = "ECDICT Write Vocabulary Review"; kind = "process"
         entryPoint = $ProviderScript; executable = $PythonExecutable
         arguments = $Arguments; workingDirectory = $RepoRoot
         timeoutSeconds = 60; enabled = $true
@@ -29,7 +29,7 @@ if ($null -eq $Provider) {
     $Provider = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers" -Method Post -ContentType "application/json" -Body ($CreateProvider | ConvertTo-Json -Depth 8)
 } else {
     $UpdateProvider = @{
-        name = "ECDICT 写单词复习"; kind = "process"
+        name = "ECDICT Write Vocabulary Review"; kind = "process"
         entryPoint = $ProviderScript; executable = $PythonExecutable
         arguments = $Arguments; workingDirectory = $RepoRoot
         timeoutSeconds = 60; enabled = $true
@@ -44,8 +44,8 @@ $Definition = $Definitions | Where-Object {
 if ($null -eq $Definition) {
     $CreateDefinition = @{
         providerId = $Provider.id; externalKey = $DefinitionExternalKey
-        name = "ECDICT 写单词复习计划"
-        description = "每天从 ECDICT 写单词本读取未来周日到周五的复习计划。"
+        name = "ECDICT Write Vocabulary Review Plan"
+        description = "Daily import of upcoming Sunday-to-Friday review tasks from the ECDICT write vocabulary book."
         executionType = "user"; executionConfigJson = "{}"; executionPolicyJson = "{}"
         triggerType = "interval"; intervalSeconds = 86400; enabled = $true
     }
@@ -53,8 +53,8 @@ if ($null -eq $Definition) {
 } elseif (-not $Definition.enabled -or $Definition.triggerType -ne "interval") {
     $UpdateDefinition = @{
         id = $Definition.id; providerId = $Provider.id; externalKey = $DefinitionExternalKey
-        name = "ECDICT 写单词复习计划"
-        description = "每天从 ECDICT 写单词本读取未来周日到周五的复习计划。"
+        name = "ECDICT Write Vocabulary Review Plan"
+        description = "Daily import of upcoming Sunday-to-Friday review tasks from the ECDICT write vocabulary book."
         executionType = "user"; executionConfigJson = "{}"; executionPolicyJson = "{}"
         triggerType = "interval"; intervalSeconds = 86400; enabled = $true
     }
