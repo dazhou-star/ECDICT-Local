@@ -990,6 +990,7 @@ def taskmesh_write_review():
     return build_taskmesh_output(plan)
 
 
+@app.get("/api/integrations/taskmesh/read-review")
 @app.get("/api/integrations/taskmesh/read-vocabulary")
 def taskmesh_read_vocabulary():
     """Export date-grouped reading tasks without creating quizzes or changing mastery."""
