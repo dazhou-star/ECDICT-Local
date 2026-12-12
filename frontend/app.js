@@ -21,6 +21,7 @@
     bookWords: { read: [], write: [] },
     bookDates: { read: {}, write: {} },
     bookUnknown: { read: {}, write: {} },
+    taskmeshSessionId: null,
 
     history: read("lexicon-history", []),
 
@@ -297,7 +298,29 @@
     $("#welcome").hidden=true; $("#empty").hidden=true;
     $("#results").innerHTML='<section class="test-workspace write-test-workspace"><header class="test-heading"><div class="collection-kicker">WRITING · ACTIVE RECALL</div><h2>写词检测</h2><p>根据明确的中文释义写出目标英文单词。同义词不会直接判错，系统会逐步给出线索。</p></header><div id="writeTestStats" class="test-stats">正在读取复习状态…</div><div class="test-actions"><label class="test-include-future"><input id="writeIncludeFuture" type="checkbox"> 包含未到期单词</label><button id="writeTestStart" class="primary-action">开始拼写检测</button></div><div id="writeTestHost"></div></section>';
     try {const o=await api("/api/mastery/write/overview");$("#writeTestStats").innerHTML='<span>到期义项 <b>'+o.due+'</b></span><span>累计检测 <b>'+o.tests+'</b></span>';} catch(e) {$("#writeTestStats").textContent="状态读取失败："+e.message;}
-    $("#writeTestStart").onclick=loadWriteQuestion;
+    const params = new URLSearchParams(window.location.search);
+    const taskId = params.get("taskmesh_task_id");
+    const executionId = params.get("taskmesh_execution_id");
+    const externalKey = params.get("taskmesh_external_key");
+    state.taskmeshSessionId = null;
+    if (taskId && executionId && externalKey) {
+      $("#writeIncludeFuture").closest("label").hidden = true;
+      $("#writeTestStart").hidden = true;
+      $("#writeTestHost").innerHTML = '<p class="test-wait">正在关联 TaskMesh 任务并准备本日复习内容…</p>';
+      try {
+        const session = await api("/api/integrations/taskmesh/write-sessions", {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({task_id:taskId,execution_id:executionId,external_key:externalKey})
+        });
+        state.taskmeshSessionId = session.sessionId;
+        $("#writeTestStats").innerHTML = '<span>TaskMesh 任务 <b>已关联</b></span><span>本日单词 <b>'+session.expectedWordCount+'</b></span>';
+        await loadWriteQuestion();
+      } catch (e) {
+        $("#writeTestHost").innerHTML = '<p class="test-wait">无法关联 TaskMesh 任务：'+esc(e.message)+'</p>';
+      }
+    } else {
+      $("#writeTestStart").onclick=loadWriteQuestion;
+    }
   }
 
   async function loadWriteQuestion(){
@@ -305,8 +328,21 @@
     host.innerHTML='<p class="test-wait">正在准备拼写题…</p>';
     try{
       const includeFuture=$("#writeIncludeFuture")?.checked;
-      const q=await api("/api/mastery/write/question"+(includeFuture?"?include_future=true":""),{method:"POST"});
-      if(q.done){host.innerHTML='<div class="test-complete"><h3>'+esc(q.message||"当前没有待复习义项")+'</h3><p>'+(q.next_review_date?"下次复习："+esc(q.next_review_date):"请先在掌握度页面启用写单词本义项。")+'</p></div>';return;}
+      const q=state.taskmeshSessionId
+        ? await api("/api/integrations/taskmesh/write-sessions/"+encodeURIComponent(state.taskmeshSessionId)+"/question",{method:"POST"})
+        : await api("/api/mastery/write/question"+(includeFuture?"?include_future=true":""),{method:"POST"});
+      if(q.done){
+        if(state.taskmeshSessionId && q.reported){
+          host.innerHTML='<div class="test-complete"><h3>本日写词检测已完成</h3><p>检测结果已保存到 ECDICT，并已自动汇报给 TaskMesh。返回 TaskMesh 进行完成验证即可。</p></div>';
+          return;
+        }
+        if(state.taskmeshSessionId && q.blockedWords){
+          host.innerHTML='<div class="test-complete"><h3>检测暂时无法完成</h3><p>'+esc(q.message||"仍有计划单词缺少可用题目")+'</p><p>未完成：'+q.blockedWords.map(esc).join("、")+'</p></div>';
+          return;
+        }
+        host.innerHTML='<div class="test-complete"><h3>'+esc(q.message||"当前没有待复习义项")+'</h3><p>'+(q.next_review_date?"下次复习："+esc(q.next_review_date):"请先在掌握度页面启用写单词本义项。")+'</p></div>';
+        return;
+      }
       host.innerHTML='<article class="write-test-card"><div class="write-test-meta"><span>写单词本 · 目标词拼写</span><span>'+esc(q.due_date||"")+'</span></div><div class="write-test-prompt-label">请根据下面的释义写出对应英文单词</div><div class="write-test-prompt">'+esc(q.prompt)+'</div><div class="write-test-pos">'+esc(q.pos||"词性未标注")+'</div><form id="writeTestForm" class="write-test-form"><input id="writeTestAnswer" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="输入英文单词…" required><button class="primary-action">提交</button></form><div id="writeTestFeedback" aria-live="polite"></div><div class="quiz-unknown-row"><button type="button" class="mark-unknown" id="writeMarkUnknown">'+(q.is_unknown?"已标记不认识":"标记为不认识")+'</button></div><button id="writeTestNext" class="quiz-next" hidden>下一题</button></article>';
       const input=$("#writeTestAnswer");
       input.focus();
@@ -324,7 +360,7 @@
       $("#writeTestForm").onsubmit=async e=>{
         e.preventDefault();const form=e.currentTarget,button=form.querySelector("button");button.disabled=true;
         try{
-          const r=await api("/api/mastery/write/guess",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.question_id,answer:input.value})});
+          const r=await api("/api/mastery/write/guess",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.question_id,answer:input.value,taskmesh_session_id:state.taskmeshSessionId})});
           const feedback=$("#writeTestFeedback");
           if(r.accepted_synonym&&!r.finished){
             feedback.innerHTML='<div class="write-feedback synonym"><b>意思符合，不算错</b><p>'+esc(r.feedback)+'</p><p class="write-hint">'+esc(r.hint)+'</p></div>';
