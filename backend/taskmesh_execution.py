@@ -49,7 +49,7 @@ def initialize_taskmesh_sessions():
 
 
 def create_taskmesh_write_session(task_id: str, execution_id: str, external_key: str):
-    match = re.fullmatch(r"ecdict-write-review-(\\d{4}-\\d{2}-\\d{2})", external_key or "")
+    match = re.fullmatch(r"ecdict-write-review-(\d{4}-\d{2}-\d{2})", external_key or "")
     if not match:
         raise ValueError("TaskMesh task external key is not a dated ECDICT write-review task.")
     review_date = date.fromisoformat(match.group(1)).isoformat()
