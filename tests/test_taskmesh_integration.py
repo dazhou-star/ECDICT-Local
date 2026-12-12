@@ -21,7 +21,11 @@ class TaskMeshIntegrationTests(unittest.TestCase):
         self.assertEqual(task["external_key"], "ecdict-write-review-2026-12-13")
         self.assertEqual(task["schedule_kind"], "date_only")
         self.assertEqual(task["scheduled_start_date"], "2026-12-13")
-        self.assertIn("1 个单词", task["description"])
+        self.assertEqual(task["title"], "ECDICT 写单词复习")
+        self.assertEqual(task["estimated_duration_minutes"], 1)
+        self.assertIn("30 秒（每词 30 秒）", task["description"])
+        self.assertNotIn("2026-12-13", task["title"])
+        self.assertNotIn("周日", task["title"])
 
     def test_refuses_to_export_read_book(self):
         with self.assertRaises(ValueError):
