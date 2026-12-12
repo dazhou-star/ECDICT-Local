@@ -1,0 +1,126 @@
+param(
+    [string]$TaskMeshBaseUrl = "http://127.0.0.1:5080",
+    [string]$EcdictBaseUrl = "http://127.0.0.1:8000",
+    [string]$PythonExecutable = "python"
+)
+$ErrorActionPreference = "Stop"
+$TaskMeshBaseUrl = $TaskMeshBaseUrl.TrimEnd("/")
+$EcdictBaseUrl = $EcdictBaseUrl.TrimEnd("/")
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$ProviderScript = Join-Path $PSScriptRoot "taskmesh_provider.py"
+if (-not (Test-Path $ProviderScript)) { throw "Provider script not found: $ProviderScript" }
+
+Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/health/database" -Method Get | Out-Null
+Invoke-RestMethod -Uri "$EcdictBaseUrl/api/health" -Method Get | Out-Null
+
+$ProviderKey = "ecdict-read-vocabulary"
+$DefinitionExternalKey = "ecdict-read-vocabulary-v1"
+$Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl, "--book", "read")
+$ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
+$ProviderRows = ConvertFrom-Json -InputObject $ProviderResponse.Content
+$Provider = $null
+foreach ($ProviderRow in $ProviderRows) {
+    if ([string]::Equals([string]$ProviderRow.key, $ProviderKey, [System.StringComparison]::Ordinal)) {
+        if ($null -ne $Provider) {
+            throw "Multiple Providers found with key '$ProviderKey'."
+        }
+        $Provider = $ProviderRow
+    }
+}
+
+if ($null -eq $Provider) {
+    $CreateProvider = @{
+        key = $ProviderKey; name = "ECDICT Read Vocabulary"; kind = "process"
+        entryPoint = $ProviderScript; executable = $PythonExecutable
+        arguments = $Arguments; workingDirectory = $RepoRoot
+        timeoutSeconds = 60; enabled = $true
+    }
+    $Provider = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers" -Method Post -ContentType "application/json" -Body ($CreateProvider | ConvertTo-Json -Depth 8)
+} else {
+    $ExpectedArguments = [string[]]@($Arguments)
+    $ActualArguments = [string[]]@($Provider.arguments)
+    $ArgumentsMatch = $ActualArguments.Length -eq $ExpectedArguments.Length
+    if ($ArgumentsMatch) {
+        for ($ArgumentIndex = 0; $ArgumentIndex -lt $ExpectedArguments.Length; $ArgumentIndex++) {
+            if (-not [string]::Equals($ActualArguments[$ArgumentIndex], $ExpectedArguments[$ArgumentIndex], [System.StringComparison]::Ordinal)) {
+                $ArgumentsMatch = $false
+                break
+            }
+        }
+    }
+
+    $ProviderMatches =
+        [string]::Equals([string]$Provider.name, "ECDICT Read Vocabulary", [System.StringComparison]::Ordinal) -and
+        [string]::Equals([string]$Provider.kind, "process", [System.StringComparison]::Ordinal) -and
+        [string]::Equals([string]$Provider.entryPoint, $ProviderScript, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$Provider.executable, $PythonExecutable, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$Provider.workingDirectory, $RepoRoot, [System.StringComparison]::OrdinalIgnoreCase) -and
+        $Provider.timeoutSeconds -eq 60 -and
+        $Provider.enabled -eq $true -and
+        $ArgumentsMatch
+
+    if (-not $ProviderMatches) {
+        Write-Host "Provider configuration differs from the expected configuration:"
+        Write-Host "  Name: $($Provider.name)"
+        Write-Host "  Kind: $($Provider.kind)"
+        Write-Host "  EntryPoint: $($Provider.entryPoint)"
+        Write-Host "  Executable: $($Provider.executable)"
+        Write-Host "  WorkingDirectory: $($Provider.workingDirectory)"
+        Write-Host "  TimeoutSeconds: $($Provider.timeoutSeconds)"
+        Write-Host "  Enabled: $($Provider.enabled)"
+        Write-Host "  Actual arguments: $($ActualArguments -join ' | ')"
+        Write-Host "  Expected arguments: $($ExpectedArguments -join ' | ')"
+    }
+
+    if (-not $ProviderMatches) {
+        $UpdateProvider = @{
+            name = "ECDICT Read Vocabulary"; kind = "process"
+            entryPoint = $ProviderScript; executable = $PythonExecutable
+            arguments = $Arguments; workingDirectory = $RepoRoot
+            timeoutSeconds = 60; enabled = $true
+        }
+        $Provider = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers/$($Provider.id)" -Method Put -ContentType "application/json" -Body ($UpdateProvider | ConvertTo-Json -Depth 8)
+    } else {
+        Write-Host "Existing Provider configuration is correct; skipping update."
+    }
+}
+
+$Definitions = @(Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get)
+$Definition = $Definitions | Where-Object {
+    $_.providerId -eq $Provider.id -and $_.externalKey -eq $DefinitionExternalKey
+} | Select-Object -First 1
+if ($null -eq $Definition) {
+    $CreateDefinition = @{
+        providerId = $Provider.id; externalKey = $DefinitionExternalKey
+        name = "ECDICT Read Vocabulary Plan"
+        description = "Daily import of date-grouped reading tasks from the ECDICT read vocabulary book."
+        executionType = "user"; executionConfigJson = "{}"; executionPolicyJson = "{}"
+        triggerType = "interval"; intervalSeconds = 86400; enabled = $true
+    }
+    $Definition = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Post -ContentType "application/json" -Body ($CreateDefinition | ConvertTo-Json -Depth 8)
+} elseif (-not $Definition.enabled -or $Definition.triggerType -ne "interval") {
+    $UpdateDefinition = @{
+        id = $Definition.id; providerId = $Provider.id; externalKey = $DefinitionExternalKey
+        name = "ECDICT Read Vocabulary Plan"
+        description = "Daily import of date-grouped reading tasks from the ECDICT read vocabulary book."
+        executionType = "user"; executionConfigJson = "{}"; executionPolicyJson = "{}"
+        triggerType = "interval"; intervalSeconds = 86400; enabled = $true
+    }
+    $Definition = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$($Definition.id)" -Method Put -ContentType "application/json" -Body ($UpdateDefinition | ConvertTo-Json -Depth 8)
+}
+
+$VerificationRule = @{
+    verificationRuleJson = '{"type":"all_planned_words_completed","require_persisted":true,"require_review_date_match":true}'
+}
+Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$($Definition.id)/verification-rule" -Method Put -ContentType "application/json" -Body ($VerificationRule | ConvertTo-Json -Depth 5) | Out-Null
+
+$RunUri = "$TaskMeshBaseUrl/api/providers/$($Provider.id)/runs?taskDefinitionId=$($Definition.id)"
+$RunResult = Invoke-RestMethod -Uri $RunUri -Method Post
+if ($RunResult.run.status -ne "succeeded") { throw "ECDICT Provider process failed: $($RunResult.run.error)" }
+if ($RunResult.importError) { throw "Provider output could not be imported: $($RunResult.importError)" }
+$Import = $RunResult.taskImport
+Write-Host "ECDICT Provider registered and executed."
+Write-Host "Provider: $($Provider.id)"
+Write-Host "Task Definition: $($Definition.id)"
+Write-Host "Received: $($Import.receivedCount); created: $($Import.createdCount); updated: $($Import.updatedCount); skipped: $($Import.skippedCount)"
+Write-Host "The definition will refresh every 24 hours. Reading tasks do not create tests or modify mastery state."
