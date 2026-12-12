@@ -66,7 +66,7 @@ def _get_session(session_id):
 
 
 def create_taskmesh_read_session(task_id: str, execution_id: str, external_key: str):
-    match = re.fullmatch(r"ecdict-read-review-(\d{4}-\d{2}-\d{2})", external_key or "")
+    match = re.fullmatch(r"ecdict-read-vocabulary-(\d{4}-\d{2}-\d{2})", external_key or "")
     if not match:
         raise ValueError("TaskMesh task external key is not a dated ECDICT read-review task.")
     review_date = date.fromisoformat(match.group(1)).isoformat()
