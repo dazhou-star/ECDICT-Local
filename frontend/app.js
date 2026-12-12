@@ -2623,7 +2623,11 @@ function speakWord(word) {
 
   initializeVocabularyBooks().then(() => {
     const taskmeshParams = new URLSearchParams(window.location.search);
-    if (taskmeshParams.has("taskmesh_task_id")) {\n      const externalKey = taskmeshParams.get("taskmesh_external_key") || "";\n      if (externalKey.startsWith("ecdict-read-review-")) showReadTest();\n      else showWriteTest();\n    }
+    if (taskmeshParams.has("taskmesh_task_id")) {
+      const externalKey = taskmeshParams.get("taskmesh_external_key") || "";
+      if (externalKey.startsWith("ecdict-read-review-")) showReadTest();
+      else showWriteTest();
+    }
   }).catch(e => {
     status(`单词本同步失败：${e.message}`);
     console.error("生词本同步失败：", e);
