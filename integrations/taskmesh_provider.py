@@ -12,8 +12,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default=os.environ.get("ECDICT_API_BASE_URL", "http://127.0.0.1:8000"))
     parser.add_argument("--timeout", type=int, default=30)
+    parser.add_argument("--book", choices=("write", "read"), default="write")
     args = parser.parse_args()
-    url = args.base_url.rstrip("/") + "/api/integrations/taskmesh/write-review"
+    endpoint = "write-review" if args.book == "write" else "read-vocabulary"
+    url = args.base_url.rstrip("/") + f"/api/integrations/taskmesh/{endpoint}"
     request = Request(url, headers={"Accept": "application/json"})
     # This Provider only calls the local ECDICT service; never route it through
     # a system or environment-configured HTTP proxy.
@@ -24,7 +26,8 @@ def main() -> int:
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
         print(f"ECDICT TaskMesh Provider failed: {exc}", file=sys.stderr)
         return 1
-    if payload.get("protocol_version") != 2 or payload.get("provider") != "ecdict-write-review":
+    expected_provider = "ecdict-write-review" if args.book == "write" else "ecdict-read-vocabulary"
+    if payload.get("protocol_version") != 2 or payload.get("provider") != expected_provider:
         print("ECDICT returned an unexpected TaskMesh Provider payload.", file=sys.stderr)
         return 1
     if not isinstance(payload.get("tasks"), list):
