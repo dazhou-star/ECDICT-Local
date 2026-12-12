@@ -24,7 +24,7 @@ powershell -ExecutionPolicy Bypass -File .\integrations\register_taskmesh.ps1
 powershell -ExecutionPolicy Bypass -File .\integrations\register_taskmesh.ps1 -TaskMeshBaseUrl http://127.0.0.1:5080 -EcdictBaseUrl http://127.0.0.1:8000 -PythonExecutable python
 ```
 
-脚本会创建或更新 Provider `ecdict-write-review`，创建每日间隔 24 小时的 Task Definition，并立即运行一次。首次任务会导入到该周期定义下，而不是另建一个 Provider 默认输出定义。
+脚本会创建或更新 Provider `ecdict-write-review`，创建每日间隔 24 小时的 Task Definition，配置自动验证规则，并立即运行一次。首次任务会导入到该周期定义下，而不是另建一个 Provider 默认输出定义。
 
 ## 任务形态
 
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File .\integrations\register_taskmesh.ps1 -T
 5. 当计划中的全部单词均完成后，ECDICT 自动调用 TaskMesh Provider execution report API，汇报成功及统计结果。若本机回调暂时失败，可以在 ECDICT 页面重试汇报。
 6. TaskMesh 接收执行结果后，根据对应 TaskDefinition 的验证规则检查计划数量、完成数量、已保存标记和复习日期；全部满足时自动验证通过并将任务标记为完成。若规则未配置或证据不完整，则保留人工验证流程。
 
-为启用 ECDICT 自动验证，请在 TaskMesh「调度规则」中找到 `ECDICT Write Vocabulary Review Plan`，打开「验证规则」，设置：
+注册脚本会自动为 `ECDICT Write Vocabulary Review Plan` 配置以下 TaskMesh 验证规则；也可以在 TaskMesh「调度规则」中查看或修改：
 
 ```json
 {
