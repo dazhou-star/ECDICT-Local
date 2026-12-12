@@ -38,4 +38,12 @@ powershell -ExecutionPolicy Bypass -File .\integrations\register_taskmesh.ps1 -T
 
 没有待复习词的日期不会创建空任务。任务由 Provider 每 24 小时刷新；TaskMesh 的平台日程覆盖只影响平台日历呈现，不会改写 ECDICT 原始复习计划。
 
-完成拼写检测后，用户仍需在 TaskMesh 中通过正常任务生命周期确认完成。TaskMesh 不自行更改 ECDICT 的掌握记录。
+## 执行与自动回报
+
+1. 在 TaskMesh 任务详情中点击「在 ECDICT 中开始写词检测」。TaskMesh 创建一条执行记录，并通过本机深链接传递 TaskInstance、TaskExecution 和稳定 external key。
+2. ECDICT 根据 external key 找到对应日期的周计划，创建可恢复的检测会话；会话只包含该日期分配的写本单词。
+3. 每个单词完成拼写作答或被标记为不认识后，ECDICT 将本次会话进度与既有检测历史一起保存。
+4. 当计划中的全部单词均完成后，ECDICT 自动调用 TaskMesh Provider execution report API，汇报成功及统计结果。若本机回调暂时失败，可以在 ECDICT 页面重试汇报。
+5. TaskMesh 接收执行结果后仍保持「执行中 / 等待验证」状态；用户只需回到 TaskMesh 执行独立完成验证。
+
+ECDICT 的掌握状态、检测历史和下次复习日期仍由 ECDICT 保存。TaskMesh 不自行更改这些数据。默认回调地址为 `http://127.0.0.1:5080`，可通过环境变量 `TASKMESH_BASE_URL` 覆盖。两个应用均应保持本机回环地址监听，不要将未认证的服务暴露到 LAN 或公网。
