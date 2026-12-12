@@ -19,7 +19,7 @@ from .lemma import normalize_words
 from .config import FRONTEND_DIR, HOST, PORT, IMAGE_IMPORT_DIR
 from .search import search_words, get_word, random_word, get_stats, get_similar, get_root, get_lemma, get_word_comparisons
 from .db import get_db, init_favorites_table, init_vocabulary_books
-from .book_mastery import initialize_books_mastery, get_overview, list_book_senses, set_sense_state, next_write_question, answer_write_question, guess_write_question, export_book_print
+from .book_mastery import initialize_books_mastery, get_overview, list_book_senses, set_sense_state, next_write_question, answer_write_question, guess_write_question, create_question, submit_answer, export_book_print
 from .taskmesh_integration import build_taskmesh_output
 from .taskmesh_read_integration import build_taskmesh_read_output
 from .taskmesh_execution import create_taskmesh_write_session, next_taskmesh_write_question, record_taskmesh_answer, save_taskmesh_plan_snapshot
@@ -670,12 +670,6 @@ def validate_book_mode(mode: str) -> str:
     return mode
 
 
-def validate_mastery_mode(mode: str) -> str:
-    if mode != "write":
-        raise HTTPException(status_code=404, detail="读单词本仅用于阅读与查词，不提供检测或复习")
-    return mode
-
-
 @app.get("/api/books/{mode}")
 def list_vocabulary_book(mode: str):
     mode = validate_book_mode(mode)
@@ -872,19 +866,19 @@ def remove_favorite(word: str):
 
 @app.get("/api/mastery/{mode}/overview")
 def mastery_overview(mode: str):
-    mode = validate_mastery_mode(mode)
+    mode = validate_book_mode(mode)
     return get_overview(mode)
 
 
 @app.get("/api/mastery/{mode}/senses")
 def mastery_senses(mode: str, state: str = Query("all", pattern="^(all|draft|active|ignored)$")):
-    mode = validate_mastery_mode(mode)
+    mode = validate_book_mode(mode)
     return {"mode": mode, "items": list_book_senses(mode, state)}
 
 
 @app.post("/api/mastery/{mode}/senses/{sense_id}/state")
 def mastery_set_sense_state(mode: str, sense_id: int, payload: dict):
-    mode = validate_mastery_mode(mode)
+    mode = validate_book_mode(mode)
     try:
         result = set_sense_state(sense_id, mode, str(payload.get("state", "")))
     except ValueError as exc:
@@ -968,9 +962,8 @@ def mark_word_unknown(word: str, payload: dict):
 
 @app.get("/api/print/{mode}/data")
 def book_print_data(mode: str):
-    if mode != "write":
-        raise HTTPException(status_code=404, detail="纸条打印仅支持写单词本")
-    return export_book_print("write")
+    mode = validate_book_mode(mode)
+    return export_book_print(mode)
 
 
 @app.post("/api/integrations/taskmesh/write-sessions")

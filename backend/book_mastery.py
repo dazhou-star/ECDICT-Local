@@ -1,4 +1,4 @@
-"""Write-book mastery and review plans; the read book is collection-only."""
+"""Independent mastery and review plans for read/write vocabulary books."""
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 import json
@@ -6,7 +6,7 @@ import random
 import re
 
 from .db import get_db
-from .mastery import init_mastery_tables, split_translation, INTERVALS, POS_NAMES, _pos_family
+from .mastery import init_mastery_tables, split_translation, INTERVALS, POS_NAMES, _pos_family, create_question, submit_answer
 
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -22,7 +22,7 @@ def initialize_books_mastery():
         rows = conn.execute(
             """SELECT b.word,b.mode,b.study_date,w.translation
                FROM vocabulary_books b JOIN words w ON w.word=b.word COLLATE NOCASE
-               WHERE b.mode='write' ORDER BY b.study_date,b.word"""
+               ORDER BY b.mode,b.study_date,b.word"""
         ).fetchall()
         for book in rows:
             word, mode = book["word"], book["mode"]
@@ -57,7 +57,7 @@ def initialize_books_mastery():
     return stats
 
 def get_overview(mode):
-    if mode != "write": raise ValueError("读单词本不启用检测与复习")
+    if mode not in ("read","write"): raise ValueError("无效单词本类型")
     today=date.today().isoformat()
     with get_db() as conn:
         books=conn.execute("SELECT COUNT(*) FROM vocabulary_books WHERE mode=?",(mode,)).fetchone()[0]
@@ -89,7 +89,7 @@ def list_book_senses(mode,state="all",limit=1000):
     return [dict(r) for r in rows]
 
 def set_sense_state(sense_id,mode,state):
-    if mode != "write" or state not in ("draft","active","ignored"):
+    if mode not in ("read","write") or state not in ("draft","active","ignored"):
         raise ValueError("无效的单词本类型或义项状态")
     with get_db() as conn:
         row=conn.execute(
@@ -309,7 +309,7 @@ def _balance(groups,start,days=6):
     return buckets
 
 def export_book_print(mode):
-    if mode != "write":raise ValueError("读单词本不提供复习纸条")
+    if mode not in ("read","write"):raise ValueError("无效单词本类型")
     start,end=_week_range()
     labels=["周日","周一","周二","周三","周四","周五"]
     days=[{"date":(start+timedelta(days=i)).isoformat(),"label":labels[i],"words":[],"exercises":[],"answers":[]} for i in range(6)]
