@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TaskMesh process Provider: forward ECDICT's write-review export to stdout."""
+"""TaskMesh process Provider: forward ECDICT read or write vocabulary exports to stdout."""
 import argparse
 import json
 import os
