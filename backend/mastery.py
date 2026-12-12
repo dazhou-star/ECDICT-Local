@@ -722,7 +722,76 @@ def _dictionary_distractors(conn, correct, target_pos, target_word, limit=3):
                 return selected
     return selected
 
-def create_question(include_future=False):
+def create_question(include_future=False, allowed_sense_ids=None):
+    today = date.today().isoformat()
+    if allowed_sense_ids is not None:
+        allowed_sense_ids = list(dict.fromkeys(int(value) for value in allowed_sense_ids))
+        if not allowed_sense_ids:
+            return {"done": True, "next_review_date": None}
+    with get_db() as conn:
+        # Lazily initialize missing review rows without changing favorites.study_date.
+        active = conn.execute(
+            """SELECT s.id, s.word, s.sense_text, s.pos, f.study_date
+               FROM word_senses s JOIN vocabulary_books f ON f.word=s.word COLLATE NOCASE AND f.mode='read'
+               WHERE s.mode='read' AND s.review_state='active'"""
+        ).fetchall()
+        for row in active:
+            due = (date.fromisoformat(row["study_date"] or today) + timedelta(days=1)).isoformat()
+            conn.execute(
+                "INSERT OR IGNORE INTO sense_mastery(sense_id,mode,next_review_date) VALUES (?,'read',?)",
+                (row["id"], due),
+            )
+        allowed_clause = ""
+        params = [int(bool(include_future)), today, int(bool(include_future)), today, today]
+        if allowed_sense_ids is not None:
+            allowed_clause = " AND s.id IN (" + ",".join("?" for _ in allowed_sense_ids) + ")"
+            params.extend(allowed_sense_ids)
+        due_rows = conn.execute(
+            f"""SELECT s.id, s.word, s.pos, s.sense_text, m.next_review_date, m.streak
+               FROM word_senses s JOIN vocabulary_books fav ON fav.word=s.word COLLATE NOCASE AND fav.mode='read'
+               JOIN sense_mastery m ON m.sense_id=s.id AND m.mode='read'
+               WHERE s.mode='read' AND s.review_state='active' AND (?=1 OR m.next_review_date<=?)
+                 AND (?=0 OR COALESCE(m.last_test_date,'')<>?) {allowed_clause}
+               ORDER BY CASE WHEN m.next_review_date<=? THEN 0 ELSE 1 END, m.next_review_date ASC, m.streak ASC, RANDOM() LIMIT 30""",
+            params,
+        ).fetchall()
+        if not due_rows:
+            conn.commit()
+            upcoming = conn.execute(
+                "SELECT MIN(m.next_review_date) FROM sense_mastery m JOIN word_senses s ON s.id=m.sense_id "
+                "JOIN vocabulary_books f ON f.word=s.word COLLATE NOCASE AND f.mode='read' "
+                "WHERE m.mode='read' AND m.next_review_date>?",
+                (today,),
+            ).fetchone()[0]
+            return {"done": True, "next_review_date": upcoming}
+        sense = due_rows[0]
+        fragment = _weighted_fragment(conn, sense["id"])
+        if fragment is None:
+            return {"done": True, "next_review_date": None, "message": "该义项没有可用解释片段"}
+        correct = fragment["fragment"]
+        distractors = _dictionary_distractors(conn, correct, sense["pos"], sense["word"], 3)
+        options = distractors + [correct]
+        random.shuffle(options)
+        if len(options) < 2:
+            return {"done": True, "next_review_date": None, "message": "全词库中暂时找不到可靠干扰项，本题跳过"}
+        question_id = uuid4().hex
+        conn.execute(
+            """INSERT INTO mastery_questions
+               (question_id,sense_id,fragment_id,mode,prompt,correct_answer,options_json,created_at)
+               VALUES (?,?,?,'read',?,?,?,?)""",
+            (question_id, sense["id"], fragment["id"], sense["word"], correct,
+             __import__("json").dumps(options, ensure_ascii=False), now_iso()),
+        )
+        conn.commit()
+        return {
+            "done": False, "question_id": question_id, "word": sense["word"],
+            "pos": POS_NAMES.get(sense["pos"], sense["pos"]), "options": options,
+            "is_unknown": is_word_unknown(conn, sense["word"]),
+            "due_date": sense["next_review_date"],
+        }
+
+
+
     today = date.today().isoformat()
     with get_db() as conn:
         # Lazily initialize missing review rows without changing favorites.study_date.
