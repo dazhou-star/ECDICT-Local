@@ -71,14 +71,63 @@ def create_taskmesh_read_session(task_id: str, execution_id: str, external_key: 
         raise ValueError("TaskMesh task external key is not a dated ECDICT read-review task.")
     review_date = date.fromisoformat(match.group(1)).isoformat()
     initialize_taskmesh_read_sessions()
+    # The plan table may not exist when TaskMesh starts an older imported task.
+    # Create it here as well as in the export path, then reconstruct this date's
+    # allocation from ECDICT's authoritative next_review_date values if needed.
     with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS taskmesh_read_plan_snapshots (
+                external_key TEXT PRIMARY KEY,
+                review_date TEXT NOT NULL,
+                sense_ids_json TEXT NOT NULL,
+                generated_at TEXT NOT NULL
+            )
+        """)
         snapshot = conn.execute(
             "SELECT review_date,sense_ids_json FROM taskmesh_read_plan_snapshots WHERE external_key=?",
             (external_key,),
         ).fetchone()
+        if snapshot is None:
+            from .book_mastery import initialize_books_mastery
+            initialize_books_mastery()
+            today = date.today().isoformat()
+            rows = conn.execute(
+                """SELECT s.id AS sense_id,m.next_review_date
+                   FROM word_senses s
+                   JOIN vocabulary_books b
+                     ON b.word=s.word COLLATE NOCASE AND b.mode='read'
+                   JOIN sense_mastery m
+                     ON m.sense_id=s.id AND m.mode='read'
+                   WHERE s.mode='read' AND s.review_state='active'
+                     AND m.next_review_date IS NOT NULL
+                   ORDER BY m.next_review_date,s.id"""
+            ).fetchall()
+            sense_ids = []
+            for row in rows:
+                try:
+                    due_date = date.fromisoformat(str(row["next_review_date"]))
+                except (TypeError, ValueError):
+                    continue
+                scheduled_date = max(due_date, date.today()).isoformat()
+                if scheduled_date == review_date:
+                    sense_ids.append(int(row["sense_id"]))
+            sense_ids = list(dict.fromkeys(sense_ids))
+            if sense_ids:
+                conn.execute(
+                    """INSERT INTO taskmesh_read_plan_snapshots
+                       (external_key,review_date,sense_ids_json,generated_at)
+                       VALUES(?,?,?,?)""",
+                    (external_key, review_date, json.dumps(sense_ids), _now()),
+                )
+                conn.commit()
+                snapshot = conn.execute(
+                    "SELECT review_date,sense_ids_json FROM taskmesh_read_plan_snapshots WHERE external_key=?",
+                    (external_key,),
+                ).fetchone()
     if snapshot is None:
         raise ValueError(
-            "No saved ECDICT read-review plan snapshot exists for this task. Run the ECDICT Provider again before starting it."
+            f"No active ECDICT read-review senses are due for {review_date}. "
+            "Refresh the ECDICT Provider in TaskMesh to synchronize the review plan."
         )
     sense_ids = list(dict.fromkeys(int(value) for value in json.loads(snapshot["sense_ids_json"])))
     if snapshot["review_date"] != review_date or not sense_ids:
