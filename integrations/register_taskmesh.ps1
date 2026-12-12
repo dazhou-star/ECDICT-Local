@@ -28,14 +28,29 @@ if ($null -eq $Provider) {
     }
     $Provider = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers" -Method Post -ContentType "application/json" -Body ($CreateProvider | ConvertTo-Json -Depth 8)
 } else {
-    $UpdateProvider = @{
-        name = "ECDICT Write Vocabulary Review"; kind = "process"
-        entryPoint = $ProviderScript; executable = $PythonExecutable
-        arguments = $Arguments; workingDirectory = $RepoRoot
-        timeoutSeconds = 60; enabled = $true
+    $ExpectedArguments = @($Arguments)
+    $ActualArguments = @($Provider.arguments)
+    $ProviderMatches =
+        $Provider.name -eq "ECDICT Write Vocabulary Review" -and
+        $Provider.kind -eq "process" -and
+        $Provider.entryPoint -eq $ProviderScript -and
+        $Provider.executable -eq $PythonExecutable -and
+        $Provider.workingDirectory -eq $RepoRoot -and
+        $Provider.timeoutSeconds -eq 60 -and
+        $Provider.enabled -eq $true -and
+        (($ActualArguments -join [char]31) -ceq ($ExpectedArguments -join [char]31))
+
+    if (-not $ProviderMatches) {
+        $UpdateProvider = @{
+            name = "ECDICT Write Vocabulary Review"; kind = "process"
+            entryPoint = $ProviderScript; executable = $PythonExecutable
+            arguments = $Arguments; workingDirectory = $RepoRoot
+            timeoutSeconds = 60; enabled = $true
+        }
+        $Provider = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers/$($Provider.id)" -Method Put -ContentType "application/json" -Body ($UpdateProvider | ConvertTo-Json -Depth 8)
+    } else {
+        Write-Host "Existing Provider configuration is correct; skipping update."
     }
-    $Provider = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/providers/$($Provider.id)" -Method Put -ContentType "application/json" -Body ($UpdateProvider | ConvertTo-Json -Depth 8)
-}
 
 $Definitions = @(Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get)
 $Definition = $Definitions | Where-Object {
