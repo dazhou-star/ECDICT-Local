@@ -13,6 +13,27 @@ if (-not (Test-Path $ProviderScript)) { throw "Provider script not found: $Provi
 Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/health/database" -Method Get | Out-Null
 Invoke-RestMethod -Uri "$EcdictBaseUrl/api/health" -Method Get | Out-Null
 
+# Validate the exact export route before creating or changing anything in TaskMesh.
+$ReadExportUri = "$EcdictBaseUrl/api/integrations/taskmesh/read-vocabulary"
+try {
+    $ReadExport = Invoke-RestMethod -Uri $ReadExportUri -Method Get
+} catch {
+    $Detail = $_.Exception.Message
+    if ($null -ne $_.Exception.Response) {
+        try {
+            $Reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $ResponseBody = $Reader.ReadToEnd()
+            $Reader.Dispose()
+            if ($ResponseBody) { $Detail += " Response: $ResponseBody" }
+        } catch {}
+    }
+    throw "ECDICT read-vocabulary export is unavailable: GET $ReadExportUri failed. The running ECDICT server likely has not loaded the read integration route. Pull the latest feature/word-mastery-read branch and restart the process listening on port 8000. Details: $Detail"
+}
+if ($ReadExport.protocol_version -ne 2 -or $ReadExport.provider -ne "ecdict-read-vocabulary" -or $ReadExport.tasks -isnot [array]) {
+    throw "ECDICT endpoint $ReadExportUri responded, but its payload is not a valid read-vocabulary Provider export (expected protocol_version=2, provider=ecdict-read-vocabulary, tasks=array)."
+}
+Write-Host "ECDICT read export verified: $($ReadExport.tasks.Count) dated task(s)."
+
 $ProviderKey = "ecdict-read-vocabulary"
 $DefinitionExternalKey = "ecdict-read-vocabulary-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl, "--book", "read")
