@@ -12,7 +12,7 @@ from .db import get_db
 from .book_mastery import initialize_books_mastery
 
 
-def build_taskmesh_read_output() -> dict:
+def build_taskmesh_read_output(persist_snapshots: bool = False) -> dict:
     """Export due read-book review groups, not passive collection-date lists."""
     initialize_books_mastery()
     today = date.today()
@@ -47,6 +47,7 @@ def build_taskmesh_read_output() -> dict:
             group["words"].add(word)
 
     tasks = []
+    snapshots = {}
     for scheduled_date, group in sorted(grouped.items()):
         sense_count = len(group["sense_ids"])
         words = sorted(group["words"], key=str.casefold)
@@ -63,8 +64,13 @@ def build_taskmesh_read_output() -> dict:
             "完成检测后再回到 TaskMesh 确认任务。\n\n"
             f"本日单词：{word_preview}"
         )
+        external_key = f"ecdict-read-review-{scheduled_date}"
+        snapshots[external_key] = {
+            "review_date": scheduled_date,
+            "sense_ids": list(group["sense_ids"]),
+        }
         tasks.append({
-            "external_key": f"ecdict-read-review-{scheduled_date}",
+            "external_key": external_key,
             "title": f"ECDICT 读词检测与复习（{len(words)} 词）",
             "description": description,
             "priority": 5,
@@ -72,6 +78,31 @@ def build_taskmesh_read_output() -> dict:
             "scheduled_start_date": scheduled_date,
             "estimated_duration_minutes": max(1, ceil(sense_count * 45 / 60)),
         })
+
+    if persist_snapshots:
+        with get_db() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS taskmesh_read_plan_snapshots (
+                    external_key TEXT PRIMARY KEY,
+                    review_date TEXT NOT NULL,
+                    sense_ids_json TEXT NOT NULL,
+                    generated_at TEXT NOT NULL
+                )
+            """)
+            generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            for external_key, snapshot in snapshots.items():
+                conn.execute(
+                    """INSERT INTO taskmesh_read_plan_snapshots
+                       (external_key,review_date,sense_ids_json,generated_at)
+                       VALUES(?,?,?,?)
+                       ON CONFLICT(external_key) DO UPDATE SET
+                         review_date=excluded.review_date,
+                         sense_ids_json=excluded.sense_ids_json,
+                         generated_at=excluded.generated_at""",
+                    (external_key, snapshot["review_date"],
+                     __import__("json").dumps(snapshot["sense_ids"]), generated_at),
+                )
+            conn.commit()
 
     return {
         "protocol_version": 2,
