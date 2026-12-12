@@ -64,7 +64,7 @@ def build_taskmesh_read_output(persist_snapshots: bool = False) -> dict:
             "完成全部计划义项检测后，ECDICT 会自动向 TaskMesh 汇报执行结果。\n\n"
             f"本日单词：{word_preview}"
         )
-        external_key = f"ecdict-read-review-{scheduled_date}"
+        external_key = f"ecdict-read-vocabulary-{scheduled_date}"
         snapshots[external_key] = {
             "review_date": scheduled_date,
             "sense_ids": list(group["sense_ids"]),
@@ -106,7 +106,7 @@ def build_taskmesh_read_output(persist_snapshots: bool = False) -> dict:
 
     return {
         "protocol_version": 2,
-        "provider": "ecdict-read-review",
+        "provider": "ecdict-read-vocabulary",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "tasks": tasks,
     }
