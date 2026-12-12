@@ -33,7 +33,8 @@ def build_taskmesh_output(plan: dict) -> dict:
             "description": description,
             "priority": 5,
             "schedule_kind": "date_only",
-            "scheduled_start_date": review_date,\n            "estimated_duration_minutes": estimated_duration_minutes,
+            "scheduled_start_date": review_date,
+            "estimated_duration_minutes": estimated_duration_minutes,
         })
 
     return {
