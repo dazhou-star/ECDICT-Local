@@ -48,3 +48,6 @@ powershell -ExecutionPolicy Bypass -File .\integrations\register_taskmesh.ps1 -T
 6. TaskMesh 接收执行结果后仍保持「执行中 / 等待验证」状态；用户只需回到 TaskMesh 执行独立完成验证。
 
 ECDICT 的掌握状态、检测历史和下次复习日期仍由 ECDICT 保存。TaskMesh 不自行更改这些数据。默认回调地址为 `http://127.0.0.1:5080`，可通过环境变量 `TASKMESH_BASE_URL` 覆盖。两个应用均应保持本机回环地址监听，不要将未认证的服务暴露到 LAN 或公网。
+
+
+TaskMesh 自动验证证据还包含 `persisted: true`，表示所有单词的检测结果和会话进度均已先写入 ECDICT 数据库，再提交执行成功回报。
