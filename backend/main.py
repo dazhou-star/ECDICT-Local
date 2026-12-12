@@ -885,22 +885,6 @@ def mastery_set_sense_state(mode: str, sense_id: int, payload: dict):
     return result
 
 
-@app.get("/api/mastery/read/question")
-def mastery_read_question(include_future: bool = Query(False)):
-    return create_question(include_future=include_future)
-
-
-@app.post("/api/mastery/read/answer")
-def mastery_read_answer(payload: WriteAnswerRequest):
-    try:
-        result = submit_answer(payload.question_id, payload.answer)
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-    if result is None:
-        raise HTTPException(status_code=404, detail="题目不存在或已失效")
-    return result
-
-
 @app.post("/api/mastery/write/guess")
 def mastery_write_guess(payload: WriteAnswerRequest):
     try:

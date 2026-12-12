@@ -72,7 +72,7 @@ def get_overview(mode):
             "due":due,"tests":history,"next_review_date":upcoming}
 
 def list_book_senses(mode,state="all",limit=1000):
-    if mode not in ("read","write"): raise ValueError("无效单词本类型")
+    if mode != "write": raise ValueError("读单词本不启用检测与复习")
     with get_db() as conn:
         rows=conn.execute(
             """SELECT s.id,s.word,s.pos,s.sense_text,s.source_order,s.review_state,
