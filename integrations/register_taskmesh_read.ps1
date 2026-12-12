@@ -38,16 +38,17 @@ $ProviderKey = "ecdict-read-vocabulary"
 $DefinitionExternalKey = "ecdict-read-vocabulary-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl, "--book", "read")
 $ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
-$ProviderRows = ConvertFrom-Json -InputObject $ProviderResponse.Content
-$Provider = $null
+$ProviderRows = @(ConvertFrom-Json -InputObject $ProviderResponse.Content)
+$MatchingProviders = @()
 foreach ($ProviderRow in $ProviderRows) {
     if ([string]::Equals([string]$ProviderRow.key, $ProviderKey, [System.StringComparison]::Ordinal)) {
-        if ($null -ne $Provider) {
-            throw "Multiple Providers found with key '$ProviderKey'."
-        }
-        $Provider = $ProviderRow
+        $MatchingProviders += $ProviderRow
     }
 }
+if ($MatchingProviders.Count -gt 1) {
+    throw "Multiple Providers found with key '$ProviderKey'."
+}
+$Provider = if ($MatchingProviders.Count -eq 1) { $MatchingProviders[0] } else { $null }
 
 if ($null -eq $Provider) {
     $CreateProvider = @{
@@ -106,10 +107,17 @@ if ($null -eq $Provider) {
     }
 }
 
-$Definitions = @(Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get)
-$MatchingDefinitions = @($Definitions | Where-Object {
-    $_.providerId -eq $Provider.id -and $_.externalKey -eq $DefinitionExternalKey
-})
+$DefinitionResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get
+$Definitions = @(ConvertFrom-Json -InputObject $DefinitionResponse.Content)
+$MatchingDefinitions = @()
+foreach ($DefinitionRow in $Definitions) {
+    if (
+        [string]::Equals([string]$DefinitionRow.providerId, [string]$Provider.id, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$DefinitionRow.externalKey, $DefinitionExternalKey, [System.StringComparison]::Ordinal)
+    ) {
+        $MatchingDefinitions += $DefinitionRow
+    }
+}
 if ($MatchingDefinitions.Count -gt 1) {
     $MatchingIds = ($MatchingDefinitions | ForEach-Object { [string]$_.id }) -join ", "
     throw "Multiple TaskDefinitions found for Provider '$ProviderKey' and external key '$DefinitionExternalKey': $MatchingIds"
