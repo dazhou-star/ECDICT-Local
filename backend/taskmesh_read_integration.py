@@ -1,87 +1,81 @@
-"""Read-only export of the ECDICT read vocabulary book to TaskMesh."""
+"""Project ECDICT's existing read-book review schedule into TaskMesh.
+
+ECDICT remains the source of truth for read-book mastery, question generation,
+answer history, and spaced-repetition intervals. This module only projects
+active senses' persisted next_review_date values into TaskMesh tasks.
+"""
 from collections import defaultdict
 from datetime import date, datetime, timezone
 from math import ceil
 
 from .db import get_db
-
-
-def _concise_meaning(value: str) -> str:
-    """Keep the first dictionary line and at most three concise glosses."""
-    normalized = (value or "").replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
-    first_line = next((line.strip() for line in normalized.splitlines() if line.strip()), "")
-    if not first_line:
-        return ""
-
-    # Keep the part-of-speech marker (e.g. "n.") while limiting long entries
-    # that otherwise overwhelm a simple reading task.
-    marker = ""
-    glosses = first_line
-    if ". " in first_line:
-        marker, glosses = first_line.split(". ", 1)
-        marker += ". "
-    concise = [part.strip() for part in glosses.split(",") if part.strip()][:3]
-    return marker + "，".join(concise) if concise else first_line
+from .book_mastery import initialize_books_mastery
 
 
 def build_taskmesh_read_output() -> dict:
-    """Export read-book words as date-grouped reading tasks; never quiz or mutate mastery."""
-    grouped = defaultdict(list)
+    """Export due read-book review groups, not passive collection-date lists."""
+    initialize_books_mastery()
     today = date.today()
+    grouped = defaultdict(lambda: {"sense_ids": [], "words": set()})
 
     with get_db() as conn:
         rows = conn.execute(
-            """SELECT b.word, b.study_date, w.translation
-               FROM vocabulary_books b
-               LEFT JOIN words w ON w.word=b.word COLLATE NOCASE
-               WHERE b.mode='read'
-               ORDER BY b.study_date, b.word COLLATE NOCASE"""
+            """SELECT s.id AS sense_id, s.word, m.next_review_date
+               FROM word_senses s
+               JOIN vocabulary_books b
+                 ON b.word=s.word COLLATE NOCASE AND b.mode=s.mode
+               JOIN sense_mastery m
+                 ON m.sense_id=s.id AND m.mode=s.mode
+               WHERE s.mode='read'
+                 AND s.review_state='active'
+                 AND m.mode='read'
+                 AND m.next_review_date IS NOT NULL
+               ORDER BY m.next_review_date, s.word COLLATE NOCASE, s.source_order"""
         ).fetchall()
 
     for row in rows:
-        study_date = str(row["study_date"] or "").strip()
         try:
-            parsed_date = date.fromisoformat(study_date)
-        except ValueError:
+            due_date = date.fromisoformat(str(row["next_review_date"]))
+        except (TypeError, ValueError):
             continue
-
-        # Old imported/favorited words should not create tasks in the past.
-        # Preserve their external key (original collection date) so TaskMesh
-        # updates the existing task instead of creating a duplicate.
-        scheduled_date = max(parsed_date, today).isoformat()
-        grouped[(study_date, scheduled_date)].append({
-            "word": str(row["word"] or "").strip(),
-            "translation": _concise_meaning(str(row["translation"] or "")),
-        })
+        # Overdue senses belong to today's work; future intervals retain their date.
+        scheduled_date = max(due_date, today).isoformat()
+        group = grouped[scheduled_date]
+        group["sense_ids"].append(int(row["sense_id"]))
+        word = str(row["word"] or "").strip()
+        if word:
+            group["words"].add(word)
 
     tasks = []
-    for (study_date, scheduled_date), entries in sorted(grouped.items()):
-        entries = [entry for entry in entries if entry["word"]]
-        if not entries:
+    for scheduled_date, group in sorted(grouped.items()):
+        sense_count = len(group["sense_ids"])
+        words = sorted(group["words"], key=str.casefold)
+        if not sense_count:
             continue
-
-        meanings = [
-            f'{entry["word"]}：{entry["translation"]}'
-            for entry in entries
-        ]
+        word_preview = ", ".join(words[:40])
+        if len(words) > 40:
+            word_preview += f" 等另外 {len(words) - 40} 词"
         description = (
-            f"阅读 ECDICT 读单词本中的 {len(entries)} 个单词，熟悉拼写和核心词义。\n"
-            "打开 ECDICT 读单词本查看单词；本任务只需阅读，不进行拼写检测。\n\n"
-            + "\n".join(meanings)
+            f"完成 ECDICT 读单词本中本日到期的 {sense_count} 个义项复习"
+            f"（涉及 {len(words)} 个单词）。\n"
+            "请打开 ECDICT 的“读词检测”，完成英文→中文四选一检测。"
+            "答题记录、义项掌握度和下次复习日期均由 ECDICT 原有算法保存与更新；"
+            "完成检测后再回到 TaskMesh 确认任务。\n\n"
+            f"本日单词：{word_preview}"
         )
         tasks.append({
-            "external_key": f"ecdict-read-vocabulary-{study_date}",
-            "title": f"ECDICT 读单词（{len(entries)} 词）",
+            "external_key": f"ecdict-read-review-{scheduled_date}",
+            "title": f"ECDICT 读词检测与复习（{len(words)} 词）",
             "description": description,
-            "priority": 4,
+            "priority": 5,
             "schedule_kind": "date_only",
             "scheduled_start_date": scheduled_date,
-            "estimated_duration_minutes": max(1, ceil(len(entries) * 30 / 60)),
+            "estimated_duration_minutes": max(1, ceil(sense_count * 45 / 60)),
         })
 
     return {
         "protocol_version": 2,
-        "provider": "ecdict-read-vocabulary",
+        "provider": "ecdict-read-review",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "tasks": tasks,
     }
