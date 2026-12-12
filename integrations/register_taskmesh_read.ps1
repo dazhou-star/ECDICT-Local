@@ -14,7 +14,7 @@ Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/health/database" -Method Get | Out-
 Invoke-RestMethod -Uri "$EcdictBaseUrl/api/health" -Method Get | Out-Null
 
 # Validate the exact export route before creating or changing anything in TaskMesh.
-$ReadExportUri = "$EcdictBaseUrl/api/integrations/taskmesh/read-vocabulary"
+$ReadExportUri = "$EcdictBaseUrl/api/integrations/taskmesh/read-review"
 try {
     $ReadExport = Invoke-RestMethod -Uri $ReadExportUri -Method Get
 } catch {
@@ -27,15 +27,15 @@ try {
             if ($ResponseBody) { $Detail += " Response: $ResponseBody" }
         } catch {}
     }
-    throw "ECDICT read-vocabulary export is unavailable: GET $ReadExportUri failed. The running ECDICT server likely has not loaded the read integration route. Pull the latest feature/word-mastery-read branch and restart the process listening on port 8000. Details: $Detail"
+    throw "ECDICT read-review export is unavailable: GET $ReadExportUri failed. The running ECDICT server likely has not loaded the read integration route. Pull the latest feature/word-mastery-read branch and restart the process listening on port 8000. Details: $Detail"
 }
-if ($ReadExport.protocol_version -ne 2 -or $ReadExport.provider -ne "ecdict-read-vocabulary" -or $ReadExport.tasks -isnot [array]) {
-    throw "ECDICT endpoint $ReadExportUri responded, but its payload is not a valid read-vocabulary Provider export (expected protocol_version=2, provider=ecdict-read-vocabulary, tasks=array)."
+if ($ReadExport.protocol_version -ne 2 -or $ReadExport.provider -ne "ecdict-read-review" -or $ReadExport.tasks -isnot [array]) {
+    throw "ECDICT endpoint $ReadExportUri responded, but its payload is not a valid read-review Provider export (expected protocol_version=2, provider=ecdict-read-review, tasks=array)."
 }
 Write-Host "ECDICT read export verified: $($ReadExport.tasks.Count) dated task(s)."
 
-$ProviderKey = "ecdict-read-vocabulary"
-$DefinitionExternalKey = "ecdict-read-vocabulary-v1"
+$ProviderKey = "ecdict-read-review"
+$DefinitionExternalKey = "ecdict-read-review-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl, "--book", "read")
 $ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
 $ProviderRows = @(ConvertFrom-Json -InputObject $ProviderResponse.Content | ForEach-Object { $_ })
@@ -127,7 +127,7 @@ if ($null -eq $Definition) {
     $CreateDefinition = @{
         providerId = $Provider.id; externalKey = $DefinitionExternalKey
         name = "ECDICT Read Vocabulary Plan"
-        description = "Daily import of date-grouped reading tasks from the ECDICT read vocabulary book."
+        description = "Daily import of due read-book review tasks from ECDICT's persisted spaced-repetition schedule."
         executionType = "user"; executionConfigJson = "{}"; executionPolicyJson = "{}"
         triggerType = "interval"; intervalSeconds = 86400; enabled = $true
     }
@@ -136,7 +136,7 @@ if ($null -eq $Definition) {
     $UpdateDefinition = @{
         id = $Definition.id; providerId = $Provider.id; externalKey = $DefinitionExternalKey
         name = "ECDICT Read Vocabulary Plan"
-        description = "Daily import of date-grouped reading tasks from the ECDICT read vocabulary book."
+        description = "Daily import of due read-book review tasks from ECDICT's persisted spaced-repetition schedule."
         executionType = "user"; executionConfigJson = "{}"; executionPolicyJson = "{}"
         triggerType = "interval"; intervalSeconds = 86400; enabled = $true
     }
@@ -175,4 +175,4 @@ Write-Host "ECDICT Provider registered and executed."
 Write-Host "Provider: $($Provider.id)"
 Write-Host "Task Definition: $($Definition.id)"
 Write-Host "Received: $($Import.receivedCount); created: $($Import.createdCount); updated: $($Import.updatedCount); skipped: $($Import.skippedCount)"
-Write-Host "The definition will refresh every 24 hours. Reading tasks do not create tests or modify mastery state."
+Write-Host "The definition refreshes every 24 hours. ECDICT remains responsible for read tests, answer history, mastery, and review intervals."
