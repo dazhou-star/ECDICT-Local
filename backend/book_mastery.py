@@ -108,17 +108,34 @@ def set_sense_state(sense_id,mode,state):
         conn.commit()
     return {"id":sense_id,"mode":mode,"review_state":state}
 
-def next_write_question(include_future=False):
+def next_write_question(include_future=False, review_date=None, allowed_words=None):
     today=date.today().isoformat()
+    target_date=review_date or today
+    if allowed_words is not None and not allowed_words:
+        return {"done":True,"next_review_date":None}
+    conditions=["s.mode='write'","s.review_state='active'"]
+    params=[]
+    if review_date:
+        conditions.append("m.next_review_date<=?")
+        params.append(target_date)
+    elif not include_future:
+        conditions.append("m.next_review_date<=?")
+        params.append(today)
+    if include_future:
+        conditions.append("COALESCE(m.last_test_date,'')<>?")
+        params.append(today)
+    if allowed_words is not None:
+        conditions.append("s.word COLLATE NOCASE IN (" + ",".join("?" for _ in allowed_words) + ")")
+        params.extend(allowed_words)
+    query=(
+        "SELECT s.id,s.word,s.pos,m.next_review_date FROM word_senses s "
+        "JOIN vocabulary_books b ON b.word=s.word COLLATE NOCASE AND b.mode=s.mode "
+        "JOIN sense_mastery m ON m.sense_id=s.id AND m.mode=s.mode WHERE "
+        + " AND ".join(conditions)
+        + " ORDER BY m.next_review_date,m.streak,RANDOM() LIMIT 1"
+    )
     with get_db() as conn:
-        due=conn.execute(
-            """SELECT s.id,s.word,s.pos,m.next_review_date
-               FROM word_senses s JOIN vocabulary_books b ON b.word=s.word COLLATE NOCASE AND b.mode=s.mode
-               JOIN sense_mastery m ON m.sense_id=s.id AND m.mode=s.mode
-               WHERE s.mode='write' AND s.review_state='active' AND (?=1 OR m.next_review_date<=?)
-                 AND (?=0 OR COALESCE(m.last_test_date,'')<>?)
-               ORDER BY CASE WHEN m.next_review_date<=? THEN 0 ELSE 1 END,m.next_review_date,m.streak,RANDOM() LIMIT 1""",(int(bool(include_future)),today,int(bool(include_future)),today,today)
-        ).fetchone()
+        due=conn.execute(query,params).fetchone()
         if not due:
             upcoming=conn.execute(
                 """SELECT MIN(m.next_review_date) FROM sense_mastery m JOIN word_senses s ON s.id=m.sense_id
