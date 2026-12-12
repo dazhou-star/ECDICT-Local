@@ -51,6 +51,7 @@ if ($null -eq $Provider) {
     } else {
         Write-Host "Existing Provider configuration is correct; skipping update."
     }
+}
 
 $Definitions = @(Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get)
 $Definition = $Definitions | Where-Object {
