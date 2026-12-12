@@ -12,7 +12,7 @@ class VocabularyProfileTests(unittest.TestCase):
         self.patch.start()
         with db.get_db() as conn:
             conn.execute("CREATE TABLE words(word TEXT PRIMARY KEY,translation TEXT,pos TEXT,frq TEXT)")
-            conn.executemany("INSERT INTO words VALUES(?,?,?)",[
+            conn.executemany("INSERT INTO words(word,translation,pos,frq) VALUES(?,?,?,?)",[
                 ("the","冠词","a","1"),("and","连词","c","2"),("abandon","放弃","v","100"),
                 ("zephyr","和风","n","900"),("quasar","类星体","n","1200"),("not-ranked","无排名","n","0")])
             conn.commit()
