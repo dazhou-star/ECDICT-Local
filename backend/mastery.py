@@ -1,4 +1,4 @@
-"""Read-mode vocabulary mastery: conservative ECDICT parsing and spaced review."""
+"""Shared vocabulary parsing and mastery primitives; active review is handled by the write book."""
 from datetime import date, datetime, timedelta, timezone
 from collections import defaultdict
 import random

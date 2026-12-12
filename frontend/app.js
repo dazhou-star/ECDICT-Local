@@ -278,7 +278,6 @@
 
 
   async function showMastery() {
-    const mode = "write";
     state.page="mastery"; setSide("mastery"); hideSuggestions();
     $("#welcome").hidden=true; $("#empty").hidden=true;
     $("#results").innerHTML='<section class="mastery-panel">正在加载…</section>';
