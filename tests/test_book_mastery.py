@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend import db
-from backend.book_mastery import initialize_books_mastery, get_overview, list_book_senses, next_write_question, answer_write_question, guess_write_question, create_question
+from backend.book_mastery import initialize_books_mastery, get_overview, list_book_senses, next_write_question, answer_write_question, guess_write_question
 from backend.mastery import set_word_unknown
 
 
@@ -33,44 +33,48 @@ class IndependentBookMasteryTests(unittest.TestCase):
         self.path_patch.stop()
         self.temp_dir.cleanup()
 
-    def test_same_word_has_separate_senses_and_review_rows(self):
-        read = list_book_senses("read")
+    def test_only_write_book_receives_new_mastery_rows(self):
         write = list_book_senses("write")
-        self.assertEqual({x["word"] for x in read}, {"light"})
         self.assertEqual({x["word"] for x in write}, {"light"})
-        self.assertNotEqual({x["id"] for x in read}, {x["id"] for x in write})
         with db.get_db() as conn:
             modes = conn.execute(
                 "SELECT DISTINCT mode FROM sense_mastery ORDER BY mode"
             ).fetchall()
-        self.assertEqual([x["mode"] for x in modes], ["read", "write"])
+        self.assertEqual([x["mode"] for x in modes], ["write"])
+        with self.assertRaises(ValueError):
+            list_book_senses("read")
 
-    def test_reinitialization_preserves_existing_read_mastery_and_history(self):
+    def test_reinitialization_preserves_legacy_read_history_without_creating_new_read_review(self):
         with db.get_db() as conn:
-            read_id = conn.execute(
-                "SELECT id FROM word_senses WHERE word='light' AND mode='read' ORDER BY id LIMIT 1"
-            ).fetchone()["id"]
+            cursor = conn.execute(
+                """INSERT INTO word_senses(word,mode,pos,sense_text,source_translation,source_order,review_state,created_at)
+                   VALUES('legacy','read','n','旧记录','旧释义',0,'active','2026-11-28T00:00:00+00:00')"""
+            )
+            sense_id = cursor.lastrowid
+            fragment = conn.execute(
+                "INSERT INTO sense_fragments(sense_id,fragment,source_order) VALUES(?,?,0)",
+                (sense_id, "旧释义"),
+            ).lastrowid
             conn.execute(
-                "UPDATE sense_mastery SET total_correct=7, streak=4, next_review_date='2030-01-01' WHERE sense_id=? AND mode='read'",
-                (read_id,),
+                """INSERT INTO sense_mastery(sense_id,mode,next_review_date,streak,interval_days,total_correct)
+                   VALUES(?,'read','2030-01-01',4,15,7)""", (sense_id,)
             )
             conn.execute(
-                """INSERT INTO sense_test_history(sense_id,fragment_id,mode,fragment_snapshot,
-                   selected_answer,correct_answer,options_json,is_correct,tested_at)
-                   SELECT ?,id,'read','光','光','光','[]',1,'2026-11-28T00:00:00+00:00'
-                   FROM sense_fragments WHERE sense_id=? LIMIT 1""",
-                (read_id, read_id),
+                """INSERT INTO sense_test_history(sense_id,fragment_id,mode,fragment_snapshot,selected_answer,
+                   correct_answer,options_json,is_correct,tested_at)
+                   VALUES(?,?,'read','旧释义','旧释义','旧释义','[]',1,'2026-11-28T00:00:00+00:00')""",
+                (sense_id, fragment),
             )
             conn.commit()
         initialize_books_mastery()
         with db.get_db() as conn:
             mastery = conn.execute(
                 "SELECT total_correct,streak,next_review_date FROM sense_mastery WHERE sense_id=? AND mode='read'",
-                (read_id,),
+                (sense_id,),
             ).fetchone()
             history = conn.execute(
                 "SELECT COUNT(*) FROM sense_test_history WHERE sense_id=? AND mode='read'",
-                (read_id,),
+                (sense_id,),
             ).fetchone()[0]
         self.assertEqual(tuple(mastery), (7, 4, "2030-01-01"))
         self.assertEqual(history, 1)
@@ -102,14 +106,6 @@ class IndependentBookMasteryTests(unittest.TestCase):
         self.assertIn("字母", second["hint"])
         self.assertEqual(get_overview("write")["tests"], 0)
 
-    def test_read_book_multiple_choice_detection_is_available_again(self):
-        with patch("backend.mastery._dictionary_distractors", return_value=["苹果", "树木", "书本"]):
-            question = create_question()
-        self.assertFalse(question["done"])
-        self.assertEqual(len(question["options"]), 4)
-        self.assertTrue(question["word"])
-
-
     def test_write_question_uses_chinese_prompt_and_spelling_answer(self):
         question = next_write_question()
         self.assertFalse(question["done"])
@@ -117,7 +113,8 @@ class IndependentBookMasteryTests(unittest.TestCase):
         result = answer_write_question(question["question_id"], "not-the-answer")
         self.assertFalse(result["correct"])
         self.assertEqual(result["interval_days"], 1)
-        self.assertEqual(get_overview("read")["tests"], 0)
+        with self.assertRaises(ValueError):
+            get_overview("read")
         self.assertEqual(get_overview("write")["tests"], 1)
 
     def test_word_can_be_marked_unknown_and_unmarked(self):
