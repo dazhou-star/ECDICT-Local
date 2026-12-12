@@ -109,6 +109,11 @@ if ($null -eq $Definition) {
     $Definition = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$($Definition.id)" -Method Put -ContentType "application/json" -Body ($UpdateDefinition | ConvertTo-Json -Depth 8)
 }
 
+$VerificationRule = @{
+    verificationRuleJson = '{"type":"all_planned_words_completed","require_persisted":true,"require_review_date_match":true}'
+}
+Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$($Definition.id)/verification-rule" -Method Put -ContentType "application/json" -Body ($VerificationRule | ConvertTo-Json -Depth 5) | Out-Null
+
 $RunUri = "$TaskMeshBaseUrl/api/providers/$($Provider.id)/runs?taskDefinitionId=$($Definition.id)"
 $RunResult = Invoke-RestMethod -Uri $RunUri -Method Post
 if ($RunResult.run.status -ne "succeeded") { throw "ECDICT Provider process failed: $($RunResult.run.error)" }
