@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 def main() -> int:
@@ -15,8 +15,11 @@ def main() -> int:
     args = parser.parse_args()
     url = args.base_url.rstrip("/") + "/api/integrations/taskmesh/write-review"
     request = Request(url, headers={"Accept": "application/json"})
+    # This Provider only calls the local ECDICT service; never route it through
+    # a system or environment-configured HTTP proxy.
+    opener = build_opener(ProxyHandler({}))
     try:
-        with urlopen(request, timeout=args.timeout) as response:
+        with opener.open(request, timeout=args.timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
         print(f"ECDICT TaskMesh Provider failed: {exc}", file=sys.stderr)
