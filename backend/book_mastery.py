@@ -122,8 +122,10 @@ def next_write_question(include_future=False, review_date=None, allowed_words=No
         conditions.append("m.next_review_date<=?")
         params.append(today)
     if include_future:
+        # A scheduled future review may be started early. Only block a word
+        # already tested on that review's target date, not merely today.
         conditions.append("COALESCE(m.last_test_date,'')<>?")
-        params.append(today)
+        params.append(target_date)
     if allowed_words is not None:
         conditions.append("s.word COLLATE NOCASE IN (" + ",".join("?" for _ in allowed_words) + ")")
         params.extend(allowed_words)
