@@ -23,6 +23,7 @@ from .book_mastery import initialize_books_mastery, get_overview, list_book_sens
 from .taskmesh_integration import build_taskmesh_output
 from .taskmesh_read_integration import build_taskmesh_read_output
 from .taskmesh_execution import create_taskmesh_write_session, next_taskmesh_write_question, record_taskmesh_answer, save_taskmesh_plan_snapshot
+from .taskmesh_read_execution import create_taskmesh_read_session, next_taskmesh_read_question, record_taskmesh_read_answer
 from .mastery import set_word_unknown
 from .vocabulary_profile import router as vocabulary_profile_router, init_vocabulary_profile
 
@@ -81,6 +82,12 @@ class WriteAnswerRequest(BaseModel):
 
 
 class TaskMeshWriteSessionRequest(BaseModel):
+    task_id: str
+    execution_id: str
+    external_key: str
+
+
+class TaskMeshReadSessionRequest(BaseModel):
     task_id: str
     execution_id: str
     external_key: str
@@ -901,6 +908,13 @@ def mastery_read_answer(payload: WriteAnswerRequest):
         raise HTTPException(status_code=409, detail=str(exc))
     if result is None:
         raise HTTPException(status_code=404, detail="题目不存在或已失效")
+    if payload.taskmesh_session_id:
+        try:
+            result["taskmesh"] = record_taskmesh_read_answer(
+                payload.taskmesh_session_id, payload.question_id
+            )
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
     return result
 
 
@@ -949,12 +963,17 @@ def mark_word_unknown(word: str, payload: dict):
             mode=payload.get("mode"), question_id=payload.get("question_id"),
         )
         if payload.get("taskmesh_session_id") and payload.get("question_id"):
-            session_result = record_taskmesh_answer(
-                str(payload["taskmesh_session_id"]), str(payload["question_id"]),
-                correct=None, unknown=True,
-            )
-            if session_result.get("completion"):
-                result["taskmesh"] = session_result["completion"]
+            if payload.get("mode") == "read":
+                result["taskmesh"] = record_taskmesh_read_answer(
+                    str(payload["taskmesh_session_id"]), str(payload["question_id"])
+                )
+            else:
+                session_result = record_taskmesh_answer(
+                    str(payload["taskmesh_session_id"]), str(payload["question_id"]),
+                    correct=None, unknown=True,
+                )
+                if session_result.get("completion"):
+                    result["taskmesh"] = session_result["completion"]
         return result
     except (ValueError, KeyError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -990,11 +1009,27 @@ def taskmesh_write_review():
     return build_taskmesh_output(plan)
 
 
+@app.post("/api/integrations/taskmesh/read-sessions")
+def taskmesh_create_read_session(payload: TaskMeshReadSessionRequest):
+    try:
+        return create_taskmesh_read_session(payload.task_id, payload.execution_id, payload.external_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/integrations/taskmesh/read-sessions/{session_id}/question")
+def taskmesh_next_read_question(session_id: str):
+    try:
+        return next_taskmesh_read_question(session_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 @app.get("/api/integrations/taskmesh/read-review")
 @app.get("/api/integrations/taskmesh/read-vocabulary")
 def taskmesh_read_vocabulary():
-    """Project ECDICT persisted read-book review dates into TaskMesh."""
-    return build_taskmesh_read_output()
+    """Project ECDICT persisted read-book review dates into TaskMesh and save the exact sense allocation."""
+    return build_taskmesh_read_output(persist_snapshots=True)
 
 
 @app.get("/api/word/{word}")
