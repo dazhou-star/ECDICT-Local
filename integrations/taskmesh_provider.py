@@ -14,7 +14,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=30)
     parser.add_argument("--book", choices=("write", "read"), default="write")
     args = parser.parse_args()
-    endpoint = "write-review" if args.book == "write" else "read-vocabulary"
+    endpoint = "write-review" if args.book == "write" else "read-review"
     url = args.base_url.rstrip("/") + f"/api/integrations/taskmesh/{endpoint}"
     request = Request(url, headers={"Accept": "application/json"})
     # This Provider only calls the local ECDICT service; never route it through
