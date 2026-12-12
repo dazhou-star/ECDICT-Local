@@ -131,7 +131,20 @@ if ($null -eq $Definition) {
 }
 
 $RunUri = "$TaskMeshBaseUrl/api/providers/$($Provider.id)/runs?taskDefinitionId=$($Definition.id)"
-$RunResult = Invoke-RestMethod -Uri $RunUri -Method Post
+try {
+    $RunResult = Invoke-RestMethod -Uri $RunUri -Method Post
+} catch {
+    $Detail = $_.Exception.Message
+    if ($null -ne $_.Exception.Response) {
+        try {
+            $Reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $ResponseBody = $Reader.ReadToEnd()
+            $Reader.Dispose()
+            if ($ResponseBody) { $Detail += " Response: $ResponseBody" }
+        } catch {}
+    }
+    throw "TaskMesh rejected Provider run: POST $RunUri failed. $Detail"
+}
 if ($RunResult.run.status -ne "succeeded") { throw "ECDICT Provider process failed: $($RunResult.run.error)" }
 if ($RunResult.importError) { throw "Provider output could not be imported: $($RunResult.importError)" }
 $Import = $RunResult.taskImport
