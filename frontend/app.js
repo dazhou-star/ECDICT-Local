@@ -306,7 +306,7 @@
     const taskId = params.get("taskmesh_task_id");
     const executionId = params.get("taskmesh_execution_id");
     const externalKey = params.get("taskmesh_external_key");
-    if (taskId && executionId && externalKey && externalKey.startsWith("ecdict-read-review-")) {
+    if (taskId && executionId && externalKey && externalKey.startsWith("ecdict-read-vocabulary-")) {
       $("#readIncludeFuture").closest("label").hidden = true;
       $("#readTestStart").hidden = true;
       $("#readTestHost").innerHTML = '<p class="test-wait">正在关联 TaskMesh 任务并准备本日读词复习…</p>';
@@ -2625,7 +2625,7 @@ function speakWord(word) {
     const taskmeshParams = new URLSearchParams(window.location.search);
     if (taskmeshParams.has("taskmesh_task_id")) {
       const externalKey = taskmeshParams.get("taskmesh_external_key") || "";
-      if (externalKey.startsWith("ecdict-read-review-")) showReadTest();
+      if (externalKey.startsWith("ecdict-read-vocabulary-")) showReadTest();
       else showWriteTest();
     }
   }).catch(e => {
