@@ -22,6 +22,7 @@
     bookDates: { read: {}, write: {} },
     bookUnknown: { read: {}, write: {} },
     taskmeshSessionId: null,
+    taskmeshReadSessionId: null,
 
     history: read("lexicon-history", []),
 
@@ -299,8 +300,30 @@
     state.page="read-test"; setSide("read-test"); hideSuggestions();
     $("#welcome").hidden=true; $("#empty").hidden=true;
     $("#results").innerHTML='<section class="test-workspace"><header class="test-heading"><div class="collection-kicker">READING · MULTIPLE CHOICE</div><h2>读词检测</h2><p>看到英文单词，选择最符合当前义项的中文解释。每个义项独立记录掌握度。</p></header><div id="readTestStats" class="test-stats">正在读取复习状态…</div><div class="test-actions"><label class="test-include-future"><input id="readIncludeFuture" type="checkbox"> 包含未到期单词</label><button id="readTestStart" class="primary-action">开始检测</button></div><div id="readTestHost"></div></section>';
+    state.taskmeshReadSessionId = null;
     try {const o=await api("/api/mastery/read/overview");$("#readTestStats").innerHTML='<span>到期义项 <b>'+o.due+'</b></span><span>累计检测 <b>'+o.tests+'</b></span>';} catch(e) {$("#readTestStats").textContent="状态读取失败："+e.message;}
-    $("#readTestStart").onclick=nextReadQuestion;
+    const params = new URLSearchParams(window.location.search);
+    const taskId = params.get("taskmesh_task_id");
+    const executionId = params.get("taskmesh_execution_id");
+    const externalKey = params.get("taskmesh_external_key");
+    if (taskId && executionId && externalKey && externalKey.startsWith("ecdict-read-review-")) {
+      $("#readIncludeFuture").closest("label").hidden = true;
+      $("#readTestStart").hidden = true;
+      $("#readTestHost").innerHTML = '<p class="test-wait">正在关联 TaskMesh 任务并准备本日读词复习…</p>';
+      try {
+        const session = await api("/api/integrations/taskmesh/read-sessions", {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({task_id:taskId,execution_id:executionId,external_key:externalKey})
+        });
+        state.taskmeshReadSessionId = session.sessionId;
+        $("#readTestStats").innerHTML = '<span>TaskMesh 任务 <b>已关联</b></span><span>计划义项 <b>'+session.expectedSenseCount+'</b></span>';
+        await nextReadQuestion();
+      } catch (e) {
+        $("#readTestHost").innerHTML = '<p class="test-wait">无法关联 TaskMesh 任务：'+esc(e.message)+'</p>';
+      }
+    } else {
+      $("#readTestStart").onclick=nextReadQuestion;
+    }
   }
 
   async function nextReadQuestion() {
@@ -308,17 +331,39 @@
     host.innerHTML='<p class="test-wait">正在抽取检测义项…</p>';
     try {
       const includeFuture=$("#readIncludeFuture")?.checked;
-      const q=await api("/api/mastery/read/question"+(includeFuture?"?include_future=true":""));
-      if(q.done){host.innerHTML='<div class="test-complete"><h3>'+esc(q.message||"当前没有待检测义项")+'</h3><p>'+(q.next_review_date?"下次复习："+esc(q.next_review_date):"请先在掌握度页面启用义项。")+'</p></div>';return;}
+      const q=state.taskmeshReadSessionId
+        ? await api("/api/integrations/taskmesh/read-sessions/"+encodeURIComponent(state.taskmeshReadSessionId)+"/question",{method:"POST"})
+        : await api("/api/mastery/read/question"+(includeFuture?"?include_future=true":""));
+      if(q.done){
+        if(state.taskmeshReadSessionId && q.reported){
+          host.innerHTML='<div class="test-complete"><h3>本日读词检测已完成</h3><p>答题记录与复习计划已由 ECDICT 保存，并已自动汇报给 TaskMesh。</p></div>';
+          return;
+        }
+        if(state.taskmeshReadSessionId && q.report_error){
+          host.innerHTML='<div class="test-complete"><h3>检测已完成，汇报暂时失败</h3><p>'+esc(q.report_error)+'</p><button id="taskmeshReadReportRetry" class="primary-action">重试汇报</button></div>';
+          $("#taskmeshReadReportRetry").onclick=nextReadQuestion;
+          return;
+        }
+        if(state.taskmeshReadSessionId && q.blockedSenseIds){
+          host.innerHTML='<div class="test-complete"><h3>检测暂时无法完成</h3><p>'+esc(q.message||"部分计划义项暂时无法生成题目")+'</p><p>尚未完成的义项：'+q.blockedSenseIds.map(esc).join("、")+'</p></div>';
+          return;
+        }
+        host.innerHTML='<div class="test-complete"><h3>'+esc(q.message||"当前没有待检测义项")+'</h3><p>'+(q.next_review_date?"下次复习："+esc(q.next_review_date):"请先在掌握度页面启用义项。")+'</p></div>';
+        return;
+      }
       host.innerHTML='<article class="quiz-card"><div class="quiz-meta">读单词本 · 选择最符合的中文含义 · '+esc(q.pos||"")+'</div><h3>'+esc(q.word)+'</h3><p>这个单词在当前义项中表示：</p><div class="quiz-options">'+q.options.map((option,i)=>'<button data-read-answer="'+i+'"><span>'+String.fromCharCode(65+i)+'</span><div class="quiz-option-text">'+esc(option)+'</div></button>').join("")+'</div><div id="readQuizFeedback"></div><div class="quiz-unknown-row"><button type="button" class="mark-unknown" id="readMarkUnknown">'+(q.is_unknown?"已标记不认识":"标记为不认识")+'</button></div><button class="quiz-next" id="readQuizNext" hidden>下一题</button></article>';
       $("#readMarkUnknown").onclick=async()=>{
         const b=$("#readMarkUnknown");b.disabled=true;
         try{
-          await setWordUnknown(q.word,true,"read",q.question_id);
+          const marked=await setWordUnknown(q.word,true,"read",q.question_id,state.taskmeshReadSessionId);
           $("#readQuizFeedback").innerHTML='<div class="quiz-result wrong"><b>已标记为不认识</b><p>已加入优先复习，并记录为一次未掌握。</p></div>';
           host.querySelectorAll("[data-read-answer]").forEach(x=>x.disabled=true);
           b.textContent="已标记不认识";
-          $("#readQuizNext").hidden=false;$("#readQuizNext").onclick=nextReadQuestion;
+          if(state.taskmeshReadSessionId && marked.taskmesh?.done && marked.taskmesh?.reported){
+            $("#readQuizFeedback").innerHTML='<div class="quiz-result wrong"><b>本日读词检测已完成</b><p>结果已保存并汇报给 TaskMesh。</p></div>';
+          }else{
+            $("#readQuizNext").hidden=false;$("#readQuizNext").onclick=nextReadQuestion;
+          }
           const o=await api("/api/mastery/read/overview");$("#readTestStats").innerHTML='<span>到期义项 <b>'+o.due+'</b></span><span>累计检测 <b>'+o.tests+'</b></span>';
         }catch(e){b.disabled=false;status("标记失败："+e.message);}
       };
@@ -327,11 +372,18 @@
         host.querySelectorAll("[data-read-answer]").forEach(x=>x.disabled=true);
         const answer=q.options[Number(button.dataset.readAnswer)];
         try{
-          const r=await api("/api/mastery/read/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.question_id,answer:answer})});
+          const r=await api("/api/mastery/read/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.question_id,answer:answer,taskmesh_session_id:state.taskmeshReadSessionId})});
           $("#readQuizFeedback").innerHTML='<div class="quiz-result '+(r.correct?"correct":"wrong")+'"><b>'+(r.correct?"回答正确":"回答错误")+'</b><p>正确释义：'+esc(r.correct_answer)+'</p><small>连续答对：'+r.streak+' 次 · 下次复习：'+esc(r.next_review_date)+'（'+r.interval_days+' 天后）</small></div>';
-          $("#readQuizNext").hidden=false;$("#readQuizNext").onclick=nextReadQuestion;
+          if(state.taskmeshReadSessionId && r.taskmesh?.done && r.taskmesh?.reported){
+            $("#readQuizFeedback").innerHTML+='<div class="quiz-result correct"><b>本日读词检测已完成</b><p>结果已自动汇报给 TaskMesh。</p></div>';
+          }else if(state.taskmeshReadSessionId && r.taskmesh?.report_error){
+            $("#readQuizFeedback").innerHTML+='<p>'+esc(r.taskmesh.report_error)+'</p>';
+            $("#readQuizNext").hidden=false;$("#readQuizNext").textContent="重试汇报";$("#readQuizNext").onclick=nextReadQuestion;
+          }else{
+            $("#readQuizNext").hidden=false;$("#readQuizNext").onclick=nextReadQuestion;
+          }
           const o=await api("/api/mastery/read/overview");$("#readTestStats").innerHTML='<span>到期义项 <b>'+o.due+'</b></span><span>累计检测 <b>'+o.tests+'</b></span>';
-        }catch(e){$("#readQuizFeedback").textContent="提交失败："+e.message;}
+        }catch(e){$("#readQuizFeedback").textContent="提交失败："+e.message;host.querySelectorAll("[data-read-answer]").forEach(x=>x.disabled=false);}
       });
     }catch(e){host.innerHTML='<p class="test-wait">检测暂不可用：'+esc(e.message)+'</p>';}
   }
@@ -2571,7 +2623,7 @@ function speakWord(word) {
 
   initializeVocabularyBooks().then(() => {
     const taskmeshParams = new URLSearchParams(window.location.search);
-    if (taskmeshParams.has("taskmesh_task_id")) showWriteTest();
+    if (taskmeshParams.has("taskmesh_task_id")) {\n      const externalKey = taskmeshParams.get("taskmesh_external_key") || "";\n      if (externalKey.startsWith("ecdict-read-review-")) showReadTest();\n      else showWriteTest();\n    }
   }).catch(e => {
     status(`单词本同步失败：${e.message}`);
     console.error("生词本同步失败：", e);
