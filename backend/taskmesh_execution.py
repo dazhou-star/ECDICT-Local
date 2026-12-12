@@ -34,6 +34,14 @@ def initialize_taskmesh_sessions():
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS taskmesh_review_plan_snapshots (
+                external_key TEXT PRIMARY KEY,
+                review_date TEXT NOT NULL,
+                expected_words_json TEXT NOT NULL,
+                generated_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS taskmesh_write_session_questions (
                 session_id TEXT NOT NULL,
                 question_id TEXT NOT NULL,
@@ -48,24 +56,51 @@ def initialize_taskmesh_sessions():
         conn.commit()
 
 
+def save_taskmesh_plan_snapshot(plan: dict):
+    initialize_taskmesh_sessions()
+    generated_at = _now()
+    with get_db() as conn:
+        for day in plan.get("days") or []:
+            review_date = str(day.get("date") or "")
+            words = list(dict.fromkeys(
+                str(item.get("word") or "").strip()
+                for item in day.get("exercises", [])
+                if str(item.get("word") or "").strip()
+            ))
+            if not review_date or not words:
+                continue
+            external_key = f"ecdict-write-review-{review_date}"
+            conn.execute(
+                """INSERT INTO taskmesh_review_plan_snapshots
+                   (external_key,review_date,expected_words_json,generated_at)
+                   VALUES(?,?,?,?)
+                   ON CONFLICT(external_key) DO UPDATE SET
+                     review_date=excluded.review_date,
+                     expected_words_json=excluded.expected_words_json,
+                     generated_at=excluded.generated_at""",
+                (external_key, review_date, json.dumps(words, ensure_ascii=False), generated_at),
+            )
+        conn.commit()
+
+
 def create_taskmesh_write_session(task_id: str, execution_id: str, external_key: str):
     match = re.fullmatch(r"ecdict-write-review-(\d{4}-\d{2}-\d{2})", external_key or "")
     if not match:
         raise ValueError("TaskMesh task external key is not a dated ECDICT write-review task.")
     review_date = date.fromisoformat(match.group(1)).isoformat()
-    plan = export_book_print("write")
-    day = next((item for item in plan["days"] if item["date"] == review_date), None)
-    if day is None:
-        raise ValueError(f"No ECDICT write-review plan exists for {review_date}.")
-    words = list(dict.fromkeys(
-        str(item.get("word") or "").strip()
-        for item in day.get("exercises", [])
-        if str(item.get("word") or "").strip()
-    ))
-    if not words:
-        raise ValueError(f"The ECDICT write-review plan for {review_date} is empty.")
-
     initialize_taskmesh_sessions()
+    with get_db() as conn:
+        snapshot = conn.execute(
+            "SELECT review_date,expected_words_json FROM taskmesh_review_plan_snapshots WHERE external_key=?",
+            (external_key,),
+        ).fetchone()
+    if snapshot is None:
+        raise ValueError(
+            "No saved ECDICT plan snapshot exists for this task. Run the ECDICT Provider again to refresh the plan before starting the task."
+        )
+    words = json.loads(snapshot["expected_words_json"])
+    if snapshot["review_date"] != review_date or not words:
+        raise ValueError(f"The saved ECDICT plan snapshot for {review_date} is invalid.")
     with get_db() as conn:
         existing = conn.execute(
             "SELECT session_id,review_date,expected_words_json FROM taskmesh_write_sessions WHERE task_id=? AND execution_id=?",
