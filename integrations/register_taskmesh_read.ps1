@@ -38,7 +38,7 @@ $ProviderKey = "ecdict-read-vocabulary"
 $DefinitionExternalKey = "ecdict-read-vocabulary-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl, "--book", "read")
 $ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
-$ProviderRows = @(ConvertFrom-Json -InputObject $ProviderResponse.Content)
+$ProviderRows = @(ConvertFrom-Json -InputObject $ProviderResponse.Content | ForEach-Object { $_ })
 $MatchingProviders = @()
 foreach ($ProviderRow in $ProviderRows) {
     if ([string]::Equals([string]$ProviderRow.key, $ProviderKey, [System.StringComparison]::Ordinal)) {
@@ -108,7 +108,7 @@ if ($null -eq $Provider) {
 }
 
 $DefinitionResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get
-$Definitions = @(ConvertFrom-Json -InputObject $DefinitionResponse.Content)
+$Definitions = @(ConvertFrom-Json -InputObject $DefinitionResponse.Content | ForEach-Object { $_ })
 $MatchingDefinitions = @()
 foreach ($DefinitionRow in $Definitions) {
     if (
