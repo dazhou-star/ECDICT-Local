@@ -201,7 +201,6 @@ def next_taskmesh_write_question(session_id: str):
 
     question = next_write_question(
         include_future=True,
-        review_date=session["review_date"],
         allowed_words=remaining,
     )
     if question.get("done"):
