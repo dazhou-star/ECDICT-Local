@@ -20,6 +20,7 @@ from .config import FRONTEND_DIR, HOST, PORT, IMAGE_IMPORT_DIR
 from .search import search_words, get_word, random_word, get_stats, get_similar, get_root, get_lemma, get_word_comparisons
 from .db import get_db, init_favorites_table, init_vocabulary_books
 from .book_mastery import initialize_books_mastery, get_overview, list_book_senses, set_sense_state, next_write_question, answer_write_question, guess_write_question, create_question, submit_answer, export_book_print
+from .taskmesh_integration import build_taskmesh_output
 from .mastery import set_word_unknown
 from .vocabulary_profile import router as vocabulary_profile_router, init_vocabulary_profile
 
@@ -936,6 +937,12 @@ def mark_word_unknown(word: str, payload: dict):
 def book_print_data(mode: str):
     mode = validate_book_mode(mode)
     return export_book_print(mode)
+
+
+@app.get("/api/integrations/taskmesh/write-review")
+def taskmesh_write_review():
+    """Expose the existing write-book weekly plan as TaskMesh Provider protocol v2."""
+    return build_taskmesh_output(export_book_print("write"))
 
 
 @app.get("/api/word/{word}")

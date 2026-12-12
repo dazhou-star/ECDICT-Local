@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""TaskMesh process Provider: forward ECDICT's write-review export to stdout."""
+import argparse
+import json
+import os
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default=os.environ.get("ECDICT_API_BASE_URL", "http://127.0.0.1:8000"))
+    parser.add_argument("--timeout", type=int, default=30)
+    args = parser.parse_args()
+    url = args.base_url.rstrip("/") + "/api/integrations/taskmesh/write-review"
+    request = Request(url, headers={"Accept": "application/json"})
+    try:
+        with urlopen(request, timeout=args.timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        print(f"ECDICT TaskMesh Provider failed: {exc}", file=sys.stderr)
+        return 1
+    if payload.get("protocol_version") != 2 or payload.get("provider") != "ecdict-write-review":
+        print("ECDICT returned an unexpected TaskMesh Provider payload.", file=sys.stderr)
+        return 1
+    if not isinstance(payload.get("tasks"), list):
+        print("ECDICT Provider payload is missing the tasks array.", file=sys.stderr)
+        return 1
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
