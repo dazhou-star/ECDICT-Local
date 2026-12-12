@@ -34,8 +34,8 @@ if ($ReadExport.protocol_version -ne 2 -or $ReadExport.provider -ne "ecdict-read
 }
 Write-Host "ECDICT read export verified: $($ReadExport.tasks.Count) dated task(s)."
 
-$ProviderKey = "ecdict-read-review"
-$DefinitionExternalKey = "ecdict-read-review-v1"
+$ProviderKey = "ecdict-read-vocabulary"
+$DefinitionExternalKey = "ecdict-read-vocabulary-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl, "--book", "read")
 $ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
 $ProviderRows = @(ConvertFrom-Json -InputObject $ProviderResponse.Content | ForEach-Object { $_ })
