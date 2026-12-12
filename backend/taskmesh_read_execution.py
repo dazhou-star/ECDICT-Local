@@ -146,7 +146,7 @@ def next_taskmesh_read_question(session_id: str):
             (session_id,),
         ).fetchone()
         completed_rows = conn.execute(
-            """SELECT id FROM sense_mastery
+            """SELECT sense_id FROM sense_mastery
                WHERE mode='read' AND last_test_date=? AND sense_id IN (%s)"""
             % ",".join("?" for _ in session["expected_sense_ids"]),
             [date.today().isoformat(), *session["expected_sense_ids"]],
@@ -155,10 +155,10 @@ def next_taskmesh_read_question(session_id: str):
         return {
             "done": False, "question_id": pending["question_id"], "word": pending["word"],
             "pos": pending["pos"], "options": json.loads(pending["options_json"]),
-            "due_date": pending["next_review_date"], "taskmesh_session_id": session_id,
+            "due_date": pending["next_review_date"], "is_unknown": False, "taskmesh_session_id": session_id,
         }
 
-    completed_ids = {int(row["id"]) for row in completed_rows}
+    completed_ids = {int(row["sense_id"]) for row in completed_rows}
     remaining = [sense_id for sense_id in session["expected_sense_ids"] if sense_id not in completed_ids]
     if not remaining:
         result = {
