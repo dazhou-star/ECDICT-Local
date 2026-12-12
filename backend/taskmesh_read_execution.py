@@ -141,7 +141,7 @@ def next_taskmesh_read_question(session_id: str):
                JOIN mastery_questions q ON q.question_id=sq.question_id
                JOIN word_senses s ON s.id=q.sense_id AND s.mode='read'
                JOIN sense_mastery m ON m.sense_id=s.id AND m.mode='read'
-               WHERE sq.session_id=? AND sq.answered_at IS NULL
+               WHERE sq.session_id=? AND sq.answered_at IS NULL AND q.answered_at IS NULL
                LIMIT 1""",
             (session_id,),
         ).fetchone()
