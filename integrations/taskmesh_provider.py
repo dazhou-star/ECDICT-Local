@@ -30,6 +30,9 @@ def main() -> int:
     if not isinstance(payload.get("tasks"), list):
         print("ECDICT Provider payload is missing the tasks array.", file=sys.stderr)
         return 1
+    # Provider output is consumed by TaskMesh as UTF-8 from redirected pipes.
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     return 0
 
