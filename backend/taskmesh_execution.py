@@ -66,6 +66,17 @@ def create_taskmesh_write_session(task_id: str, execution_id: str, external_key:
         raise ValueError(f"The ECDICT write-review plan for {review_date} is empty.")
 
     initialize_taskmesh_sessions()
+    with get_db() as conn:
+        existing = conn.execute(
+            "SELECT session_id,review_date,expected_words_json FROM taskmesh_write_sessions WHERE task_id=? AND execution_id=?",
+            (task_id, execution_id),
+        ).fetchone()
+        if existing:
+            return {
+                "sessionId": existing["session_id"],
+                "reviewDate": existing["review_date"],
+                "expectedWordCount": len(json.loads(existing["expected_words_json"])),
+            }
     session_id = str(uuid4())
     with get_db() as conn:
         conn.execute(
