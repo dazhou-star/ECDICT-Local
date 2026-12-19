@@ -16,6 +16,7 @@ Invoke-RestMethod -Uri "$EcdictBaseUrl/api/health" -Method Get | Out-Null
 $ProviderKey = "ecdict-write-review"
 $DefinitionExternalKey = "ecdict-write-review-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl)
+$LaunchUrlTemplate = "$EcdictBaseUrl/?taskmesh_task_id={taskId}&taskmesh_execution_id={executionId}&taskmesh_external_key={externalKey}"
 $ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
 $ProviderRows = ConvertFrom-Json -InputObject $ProviderResponse.Content
 $Provider = $null
@@ -31,7 +32,7 @@ foreach ($ProviderRow in $ProviderRows) {
 if ($null -eq $Provider) {
     $CreateProvider = @{
         key = $ProviderKey; name = "ECDICT Write Vocabulary Review"; kind = "process"
-        entryPoint = $ProviderScript; executable = $PythonExecutable
+        entryPoint = $ProviderScript; launchUrlTemplate = $LaunchUrlTemplate; executable = $PythonExecutable
         arguments = $Arguments; workingDirectory = $RepoRoot
         timeoutSeconds = 60; enabled = $true
     }
@@ -53,6 +54,7 @@ if ($null -eq $Provider) {
         [string]::Equals([string]$Provider.name, "ECDICT Write Vocabulary Review", [System.StringComparison]::Ordinal) -and
         [string]::Equals([string]$Provider.kind, "process", [System.StringComparison]::Ordinal) -and
         [string]::Equals([string]$Provider.entryPoint, $ProviderScript, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$Provider.launchUrlTemplate, $LaunchUrlTemplate, [System.StringComparison]::Ordinal) -and
         [string]::Equals([string]$Provider.executable, $PythonExecutable, [System.StringComparison]::OrdinalIgnoreCase) -and
         [string]::Equals([string]$Provider.workingDirectory, $RepoRoot, [System.StringComparison]::OrdinalIgnoreCase) -and
         $Provider.timeoutSeconds -eq 60 -and
@@ -109,9 +111,17 @@ if ($null -eq $Definition) {
     $Definition = Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$($Definition.id)" -Method Put -ContentType "application/json" -Body ($UpdateDefinition | ConvertTo-Json -Depth 8)
 }
 
-$VerificationRule = @{
-    verificationRuleJson = '{"type":"all_planned_words_completed","require_persisted":true,"require_review_date_match":true}'
+$WriteVerificationRule = @{
+    type = "json_conditions"
+    conditions = @(
+        @{ path = "$.protocol"; operator = "equals"; value = "ecdict-taskmesh-write-review-v1" }
+        @{ path = "$.expectedWordCount"; operator = "greater_than"; value = 0 }
+        @{ path = "$.completedWordCount"; operator = "equals_path"; valuePath = "$.expectedWordCount" }
+        @{ path = "$.persisted"; operator = "equals"; value = $true }
+        @{ path = "$.reviewDate"; operator = "equals_task_date" }
+    )
 }
+$VerificationRule = @{ verificationRuleJson = ($WriteVerificationRule | ConvertTo-Json -Depth 10 -Compress) }
 Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$($Definition.id)/verification-rule" -Method Put -ContentType "application/json" -Body ($VerificationRule | ConvertTo-Json -Depth 5) | Out-Null
 
 $RunUri = "$TaskMeshBaseUrl/api/providers/$($Provider.id)/runs?taskDefinitionId=$($Definition.id)"

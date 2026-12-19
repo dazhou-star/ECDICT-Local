@@ -37,6 +37,7 @@ Write-Host "ECDICT read export verified: $($ReadExport.tasks.Count) dated task(s
 $ProviderKey = "ecdict-read-vocabulary"
 $DefinitionExternalKey = "ecdict-read-vocabulary-v1"
 $Arguments = @($ProviderScript, "--base-url", $EcdictBaseUrl, "--book", "read")
+$LaunchUrlTemplate = "$EcdictBaseUrl/?taskmesh_task_id={taskId}&taskmesh_execution_id={executionId}&taskmesh_external_key={externalKey}"
 $ProviderResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/providers" -Method Get
 $ProviderRows = @(ConvertFrom-Json -InputObject $ProviderResponse.Content | ForEach-Object { $_ })
 $MatchingProviders = @()
@@ -53,7 +54,7 @@ $Provider = if ($MatchingProviders.Count -eq 1) { $MatchingProviders[0] } else {
 if ($null -eq $Provider) {
     $CreateProvider = @{
         key = $ProviderKey; name = "ECDICT Read Vocabulary"; kind = "process"
-        entryPoint = $ProviderScript; executable = $PythonExecutable
+        entryPoint = $ProviderScript; launchUrlTemplate = $LaunchUrlTemplate; executable = $PythonExecutable
         arguments = $Arguments; workingDirectory = $RepoRoot
         timeoutSeconds = 60; enabled = $true
     }
@@ -75,6 +76,7 @@ if ($null -eq $Provider) {
         [string]::Equals([string]$Provider.name, "ECDICT Read Vocabulary", [System.StringComparison]::Ordinal) -and
         [string]::Equals([string]$Provider.kind, "process", [System.StringComparison]::Ordinal) -and
         [string]::Equals([string]$Provider.entryPoint, $ProviderScript, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$Provider.launchUrlTemplate, $LaunchUrlTemplate, [System.StringComparison]::Ordinal) -and
         [string]::Equals([string]$Provider.executable, $PythonExecutable, [System.StringComparison]::OrdinalIgnoreCase) -and
         [string]::Equals([string]$Provider.workingDirectory, $RepoRoot, [System.StringComparison]::OrdinalIgnoreCase) -and
         $Provider.timeoutSeconds -eq 60 -and
