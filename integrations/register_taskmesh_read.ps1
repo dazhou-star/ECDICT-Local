@@ -153,6 +153,23 @@ if (-not [guid]::TryParse($ProviderId, [ref]$ParsedProviderId)) {
 if (-not [guid]::TryParse($DefinitionId, [ref]$ParsedDefinitionId)) {
     throw "TaskMesh TaskDefinition lookup returned an invalid id: '$DefinitionId'. Refusing to send a malformed Provider run request."
 }
+$ReadVerificationRule = @{
+    type = "json_conditions"
+    conditions = @(
+        @{ path = "$.protocol"; operator = "equals"; value = "ecdict-taskmesh-read-review-v1" }
+        @{ path = "$.expectedSenseCount"; operator = "greater_than"; value = 0 }
+        @{ path = "$.completedSenseCount"; operator = "equals_path"; valuePath = "$.expectedSenseCount" }
+        @{ path = "$.persisted"; operator = "equals"; value = $true }
+        @{ path = "$.masteryManagedBy"; operator = "equals"; value = "ECDICT" }
+        @{ path = "$.reviewDate"; operator = "equals_task_date" }
+    )
+}
+$VerificationRuleRequest = @{
+    verificationRuleJson = ($ReadVerificationRule | ConvertTo-Json -Depth 10 -Compress)
+}
+Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$DefinitionId/verification-rule" -Method Put -ContentType "application/json" -Body ($VerificationRuleRequest | ConvertTo-Json -Depth 5) | Out-Null
+Write-Host "Configured TaskMesh automatic verification from the ECDICT Read result contract."
+
 $RunUri = "$TaskMeshBaseUrl/api/providers/$ProviderId/runs?taskDefinitionId=$([uri]::EscapeDataString($DefinitionId))"
 try {
     $RunResult = Invoke-RestMethod -Uri $RunUri -Method Post
@@ -175,4 +192,4 @@ Write-Host "ECDICT Provider registered and executed."
 Write-Host "Provider: $($Provider.id)"
 Write-Host "Task Definition: $($Definition.id)"
 Write-Host "Received: $($Import.receivedCount); created: $($Import.createdCount); updated: $($Import.updatedCount); skipped: $($Import.skippedCount)"
-Write-Host "The definition will refresh every 24 hours. Reading tasks do not create tests or modify mastery state."
+Write-Host "The definition will refresh every 24 hours. TaskMesh verifies the persisted result using configured JSON conditions."
