@@ -88,10 +88,22 @@ if ($null -eq $Provider) {
     }
 }
 
-$Definitions = @(Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get)
-$Definition = $Definitions | Where-Object {
-    $_.providerId -eq $Provider.id -and $_.externalKey -eq $DefinitionExternalKey
-} | Select-Object -First 1
+$DefinitionResponse = Invoke-WebRequest -Uri "$TaskMeshBaseUrl/api/task-definitions" -Method Get
+$Definitions = @(ConvertFrom-Json -InputObject $DefinitionResponse.Content | ForEach-Object { $_ })
+$MatchingDefinitions = @()
+foreach ($DefinitionRow in $Definitions) {
+    if (
+        [string]::Equals([string]$DefinitionRow.providerId, [string]$Provider.id, [System.StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals([string]$DefinitionRow.externalKey, $DefinitionExternalKey, [System.StringComparison]::Ordinal)
+    ) {
+        $MatchingDefinitions += $DefinitionRow
+    }
+}
+if ($MatchingDefinitions.Count -gt 1) {
+    $MatchingIds = ($MatchingDefinitions | ForEach-Object { [string]$_.id }) -join ", "
+    throw "Multiple TaskDefinitions found for Provider '$ProviderKey' and external key '$DefinitionExternalKey': $MatchingIds"
+}
+$Definition = if ($MatchingDefinitions.Count -eq 1) { $MatchingDefinitions[0] } else { $null }
 if ($null -eq $Definition) {
     $CreateDefinition = @{
         providerId = $Provider.id; externalKey = $DefinitionExternalKey
