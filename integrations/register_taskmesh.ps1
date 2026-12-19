@@ -78,7 +78,7 @@ if ($null -eq $Provider) {
     if (-not $ProviderMatches) {
         $UpdateProvider = @{
             name = "ECDICT Write Vocabulary Review"; kind = "process"
-            entryPoint = $ProviderScript; executable = $PythonExecutable
+            entryPoint = $ProviderScript; launchUrlTemplate = $LaunchUrlTemplate; executable = $PythonExecutable
             arguments = $Arguments; workingDirectory = $RepoRoot
             timeoutSeconds = 60; enabled = $true
         }
