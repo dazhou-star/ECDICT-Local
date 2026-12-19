@@ -85,13 +85,14 @@ if ($null -eq $Provider) {
 
     if (-not $ProviderMatches) {
         Write-Host "Provider configuration differs from the expected configuration:"
-        Write-Host "  Name: $($Provider.name)"
-        Write-Host "  Kind: $($Provider.kind)"
-        Write-Host "  EntryPoint: $($Provider.entryPoint)"
-        Write-Host "  Executable: $($Provider.executable)"
-        Write-Host "  WorkingDirectory: $($Provider.workingDirectory)"
-        Write-Host "  TimeoutSeconds: $($Provider.timeoutSeconds)"
-        Write-Host "  Enabled: $($Provider.enabled)"
+        Write-Host "  Name: actual='$($Provider.name)' expected='ECDICT Read Vocabulary'"
+        Write-Host "  Kind: actual='$($Provider.kind)' expected='process'"
+        Write-Host "  EntryPoint: actual='$($Provider.entryPoint)' expected='$ProviderScript'"
+        Write-Host "  LaunchUrlTemplate: actual='$($Provider.launchUrlTemplate)' expected='$LaunchUrlTemplate'"
+        Write-Host "  Executable: actual='$($Provider.executable)' expected='$PythonExecutable'"
+        Write-Host "  WorkingDirectory: actual='$($Provider.workingDirectory)' expected='$RepoRoot'"
+        Write-Host "  TimeoutSeconds: actual='$($Provider.timeoutSeconds)' expected='60'"
+        Write-Host "  Enabled: actual='$($Provider.enabled)' expected='True'"
         Write-Host "  Actual arguments: $($ActualArguments -join ' | ')"
         Write-Host "  Expected arguments: $($ExpectedArguments -join ' | ')"
     }
@@ -169,7 +170,36 @@ $ReadVerificationRule = @{
 $VerificationRuleRequest = @{
     verificationRuleJson = ($ReadVerificationRule | ConvertTo-Json -Depth 10 -Compress)
 }
-Invoke-RestMethod -Uri "$TaskMeshBaseUrl/api/task-definitions/$DefinitionId/verification-rule" -Method Put -ContentType "application/json" -Body ($VerificationRuleRequest | ConvertTo-Json -Depth 5) | Out-Null
+$DefinitionUri = "$TaskMeshBaseUrl/api/task-definitions/$DefinitionId"
+try {
+    Invoke-RestMethod -Uri $DefinitionUri -Method Get | Out-Null
+} catch {
+    $Detail = $_.Exception.Message
+    if ($null -ne $_.Exception.Response) {
+        try {
+            $Reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $ResponseBody = $Reader.ReadToEnd()
+            $Reader.Dispose()
+            if ($ResponseBody) { $Detail += " Response: $ResponseBody" }
+        } catch {}
+    }
+    throw "TaskMesh cannot find TaskDefinition '$DefinitionId': GET $DefinitionUri failed. Check that the registered definition exists in the database used by the running TaskMesh service. $Detail"
+}
+$VerificationUri = "$DefinitionUri/verification-rule"
+try {
+    Invoke-RestMethod -Uri $VerificationUri -Method Put -ContentType "application/json" -Body ($VerificationRuleRequest | ConvertTo-Json -Depth 5) | Out-Null
+} catch {
+    $Detail = $_.Exception.Message
+    if ($null -ne $_.Exception.Response) {
+        try {
+            $Reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $ResponseBody = $Reader.ReadToEnd()
+            $Reader.Dispose()
+            if ($ResponseBody) { $Detail += " Response: $ResponseBody" }
+        } catch {}
+    }
+    throw "TaskMesh rejected the generic verification-rule update: PUT $VerificationUri failed. If the preceding GET succeeded but this returned 404, the running TaskMesh service is likely outdated and must be restarted with the current build. $Detail"
+}
 Write-Host "Configured TaskMesh automatic verification from the ECDICT Read result contract."
 
 $RunUri = "$TaskMeshBaseUrl/api/providers/$ProviderId/runs?taskDefinitionId=$([uri]::EscapeDataString($DefinitionId))"
